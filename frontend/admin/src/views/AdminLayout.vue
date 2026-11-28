@@ -1,0 +1,56 @@
+<script setup lang="ts">
+import { errorMessage } from '@xiaofeng/api'
+import { ElButton, ElMessage } from 'element-plus'
+import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import beeIcon from '../../../shared/brand/bee-app-icon.png'
+import { useSession } from '../session'
+
+const session = useSession()
+const router = useRouter()
+const busy = ref(false)
+const routePermissions: Record<string, string> = {
+  '/dictionaries/colleges': 'dictionary.read',
+  '/audit-logs': 'audit.read',
+}
+const menus = computed(() => (session.actor?.menus ?? []).filter((menu) => {
+  const permission = routePermissions[menu.path]
+  return permission && session.can(permission)
+}))
+
+async function logout() {
+  busy.value = true
+  try {
+    await session.logout()
+    await router.replace('/login')
+  } catch (error) {
+    ElMessage.error(errorMessage(error))
+  } finally {
+    busy.value = false
+  }
+}
+</script>
+
+<template>
+  <div class="admin-shell">
+    <header class="site-header">
+      <RouterLink class="brand-lockup" to="/" aria-label="小蜂助学后台首页">
+        <img :src="beeIcon" class="brand-icon" width="37" height="37" alt="">
+        小蜂助学
+      </RouterLink>
+      <div class="session-controls">
+        <span>{{ session.actor?.displayName }}</span>
+        <ElButton size="small" plain :loading="busy" @click="logout">退出登录</ElButton>
+      </div>
+    </header>
+    <aside v-if="menus.length" class="sidebar">
+      <nav aria-label="系统管理">
+        <p>系统管理</p>
+        <RouterLink v-for="menu in menus" :key="menu.code" :to="menu.path">{{ menu.label }}</RouterLink>
+      </nav>
+    </aside>
+    <main class="admin-main">
+      <RouterView />
+    </main>
+  </div>
+</template>

@@ -1,0 +1,11 @@
+{
+  "name": "小蜂助学",
+  "appid": "",
+  "versionName": "0.1.0",
+  "versionCode": "100",
+  "uniStatistics": { "enable": false },
+  "h5": {
+    "title": "小蜂助学",
+    "router": { "mode": "hash", "base": "/h5/" }
+  }
+}

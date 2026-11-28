@@ -1,0 +1,12 @@
+services:
+  backend:
+    environment:
+      APP_COOKIE_SECURE: "true"
+
+  web:
+    ports:
+      - "${WEB_HTTPS_BIND:-127.0.0.1}:${WEB_HTTPS_PORT:-8443}:443"
+    volumes:
+      - ./frontend/nginx/https.conf:/etc/nginx/conf.d/https.conf:ro
+      - "${TLS_CERT_FILE:?请设置 TLS_CERT_FILE}:/etc/nginx/tls/fullchain.pem:ro"
+      - "${TLS_KEY_FILE:?请设置 TLS_KEY_FILE}:/etc/nginx/tls/privkey.pem:ro"

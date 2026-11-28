@@ -1,0 +1,46 @@
+spring:
+  application:
+    name: xiaofeng-backend
+  datasource:
+    url: "${APP_DB_URL:jdbc:mysql://127.0.0.1:3306/xiaofengzhuxue?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true}"
+    username: ${APP_DB_USER:xiaofeng}
+    password: ${APP_DB_PASSWORD:}
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+  mvc:
+    problemdetails:
+      enabled: false
+
+server:
+  port: ${APP_PORT:8080}
+  error:
+    include-message: never
+  servlet:
+    session:
+      timeout: 2h
+      tracking-modes: cookie
+      cookie:
+        name: JSESSIONID
+        path: /api
+        http-only: true
+        secure: ${APP_COOKIE_SECURE:true}
+        same-site: lax
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+
+springdoc:
+  paths-to-match: /api/**
+
+logging:
+  pattern:
+    level: "%5p [traceId:%X{traceId}]"
+
+app:
+  bootstrap:
+    username: ${APP_ADMIN_USERNAME:}
+    password: ${APP_ADMIN_PASSWORD:}

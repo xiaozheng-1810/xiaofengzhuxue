@@ -1,0 +1,11 @@
+{
+  "pages": [
+    { "path": "pages/register/index", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/camera/index", "style": { "navigationBarTitleText": "相机验证" } }
+  ],
+  "globalStyle": {
+    "navigationBarBackgroundColor": "#174740",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#f3f7f3"
+  }
+}
