@@ -1,0 +1,204 @@
+<script setup lang="ts">
+import { ApiError, errorMessage } from '@xiaofeng/api'
+import { auditWork, getOvertime, getWork, resolveDispute, submitOvertime, workDetail, workLabels,
+  type Extra, type ExtraReview, type OvertimeCase, type TimeInterval, type WorkHours } from '@xiaofeng/api/attendance'
+import { beijingInput, chinaTime, timeLabel } from '@xiaofeng/api/recruitment'
+import { businessMonth } from '@xiaofeng/api/settlement'
+import { ref } from 'vue'
+import { useH5PageQuery } from '../../components/useH5PageQuery'
+import { NativeActionButton, NativeForm, NativeTextInput } from '../../components/nativeControls'
+
+interface ExtraInput { source: Extra; decision: 'APPROVE'|'REJECT'; intervals: TimeInterval[]; reason: string }
+interface MinutesInput { id: string; payable: string; approved: string; basis: string }
+const items = ref<WorkHours[]>([])
+const cases = ref<OvertimeCase[]>([])
+const month = ref(businessMonth())
+const focused = ref('')
+const page = ref(1)
+const total = ref(0)
+const busy = ref(false)
+const saving = ref(false)
+const error = ref('')
+const feedback = ref('')
+const editing = ref<WorkHours>()
+const currentCase = ref<OvertimeCase>()
+const extras = ref<ExtraInput[]>([])
+const correction = ref<TimeInterval[]>([])
+const declarations = ref<MinutesInput[]>([])
+const opinion = ref('')
+let sequence = 0
+
+const blank = () => ({ startAt: '', endAt: '' })
+
+function describe(failure: unknown) {
+  if (failure instanceof ApiError) {
+    if (failure.code === 'UNAUTHENTICATED') uni.reLaunch({ url: '/pages/login/index' })
+    else if (failure.code === 'QUALIFICATION_REQUIRED') uni.redirectTo({ url: '/pages/qualification/index' })
+    return errorMessage(failure)
+  }
+  return failure instanceof Error ? failure.message : errorMessage(failure)
+}
+async function load() {
+  const version = ++sequence
+  busy.value = true
+  error.value = ''
+  try {
+    if (focused.value) {
+      const { data } = await workDetail(focused.value)
+      if (version === sequence) { items.value = [data]; cases.value = []; total.value = 1 }
+    } else {
+      const [work, overtime] = await Promise.all([
+        getWork('employer', { month: month.value, page: page.value }), getOvertime('employer', { month: month.value }),
+      ])
+      if (version === sequence) { items.value = work.data.items; cases.value = overtime.data.items; total.value = work.data.total }
+    }
+  } catch (failure) { if (version === sequence) error.value = describe(failure) }
+  finally { if (version === sequence) busy.value = false }
+}
+function review(row: WorkHours) {
+  editing.value = row
+  currentCase.value = undefined
+  opinion.value = ''
+  correction.value = []
+  extras.value = row.extras.map(source => ({
+    source, decision: 'APPROVE', reason: '',
+    intervals: (source.approvedIntervals?.length ? source.approvedIntervals : [source])
+      .map(value => ({ startAt: beijingInput(value.startAt), endAt: beijingInput(value.endAt) })),
+  }))
+}
+function editOvertime(row: OvertimeCase) {
+  editing.value = undefined
+  currentCase.value = row
+  declarations.value = row.items.map(item => ({ id: item.workHoursId, payable: String(item.payableMinutes ?? 0),
+    approved: String(item.approvedOverLimitMinutes ?? 0), basis: item.basis ?? '' }))
+}
+function wire(intervals: TimeInterval[]) {
+  if (intervals.some(part => !part.startAt || !part.endAt)) throw new Error('请填写核实的起止时间')
+  return intervals.map(part => ({ startAt: chinaTime(part.startAt), endAt: chinaTime(part.endAt) }))
+}
+async function run(action: () => Promise<string>) {
+  if (saving.value) return
+  saving.value = true
+  error.value = ''
+  try {
+    feedback.value = await action()
+    editing.value = undefined
+    currentCase.value = undefined
+    await load()
+  } catch (failure) { error.value = describe(failure) }
+  finally { saving.value = false }
+}
+function save() {
+  const row = editing.value
+  if (!row) return
+  void run(async () => {
+    if (row.status === 'DISPUTED' && row.dispute) {
+      if (!opinion.value.trim()) throw new Error('请填写核实意见')
+      await resolveDispute(row.workHoursId, row.dispute.disputeId, {
+        opinion: opinion.value.trim(), correctedIntervals: correction.value.length ? wire(correction.value) : undefined,
+      })
+      return '异议已处理，请学生重新确认'
+    }
+    const decisions: ExtraReview[] = extras.value.map(item => {
+      if (item.decision === 'REJECT' && !item.reason.trim()) throw new Error('请填写驳回理由')
+      if (item.decision === 'APPROVE' && !item.intervals.length) throw new Error('请填写核定时段')
+      return { extraId: item.source.extraId, decision: item.decision, reason: item.reason.trim() || undefined,
+        approvedIntervals: item.decision === 'APPROVE' ? wire(item.intervals) : undefined }
+    })
+    await auditWork(row.workHoursId, decisions, opinion.value.trim() || undefined)
+    return '已提交中心复核'
+  })
+}
+function saveOvertime() {
+  const row = currentCase.value
+  if (!row || row.status !== 'PENDING') return
+  void run(async () => {
+    if (declarations.value.some(item => !/^\d+$/.test(item.payable) || !/^\d+$/.test(item.approved)))
+      throw new Error('计薪和批准分钟须填写非负整数')
+    await submitOvertime(row.caseId, declarations.value.map(item => ({
+      workHoursId: item.id, payableMinutes: Number(item.payable), approvedOverLimitMinutes: Number(item.approved), basis: item.basis.trim(),
+    })))
+    return '本单位超额计薪裁定已提交'
+  })
+}
+
+useH5PageQuery('/pages/employer-work-hours/index', query => { focused.value = query.workHoursId ?? '' }, load)
+</script>
+
+<template>
+  <view class="mobile-page">
+    <view class="mobile-header"><h1>工时审核</h1></view>
+    <main class="mobile-content">
+      <navigator class="mobile-link mobile-stack" url="/pages/employer-shifts/index" open-type="redirect">返回用工方班次</navigator>
+      <NativeActionButton v-if="focused" class="mobile-link" @click="focused = ''; load()">查看本单位全部工时</NativeActionButton>
+      <NativeForm v-else class="mobile-card mobile-stack" @submit.prevent="page = 1; load()">
+        <view class="mobile-field"><text>月份</text><NativeTextInput v-model="month" type="month" aria-label="月份" class="mobile-input" /></view>
+        <NativeActionButton type="submit" class="mobile-primary">查询工时</NativeActionButton>
+      </NativeForm>
+      <p v-if="busy" role="status">正在读取工时</p>
+      <p v-if="error" class="mobile-error" role="alert">{{ error }}</p>
+      <p v-if="feedback" role="status">{{ feedback }}</p>
+      <p v-if="!busy && !items.length && !error" role="status">暂无工时记录</p>
+      <view v-for="item in items" :key="item.workHoursId" class="mobile-card mobile-stack">
+        <h2>班次 {{ item.shiftId }} · 学生 {{ item.studentId }}</h2>
+        <p class="mobile-status">{{ workLabels[item.status] }}</p>
+        <p>班内 {{ item.inShiftMinutes }} 分钟 · 额外 {{ item.extraMinutes }} 分钟</p>
+        <p v-if="item.finalPayableMinutes !== undefined">计薪 {{ item.finalPayableMinutes }} 分钟</p>
+        <p v-if="item.dispute" class="mobile-hint">学生异议 {{ item.dispute.reason }}</p>
+        <NativeActionButton v-if="item.status === 'PENDING_UNIT' || item.status === 'DISPUTED'" class="mobile-choice"
+          :disabled="saving" @click="review(item)">{{ item.status === 'DISPUTED' ? '处理异议' : '审核工时' }}</NativeActionButton>
+        <NativeForm v-if="editing?.workHoursId === item.workHoursId" class="mobile-subsection" @submit.prevent="save">
+          <view v-for="extra in extras" :key="extra.source.extraId" class="mobile-subsection">
+            <h3>额外工时 {{ timeLabel(extra.source.startAt) }} 至 {{ timeLabel(extra.source.endAt) }}</h3>
+            <p>{{ extra.source.reason }}</p>
+            <select v-model="extra.decision" aria-label="额外工时核实结果" class="mobile-input">
+              <option value="APPROVE">通过</option><option value="REJECT">驳回</option>
+            </select>
+            <template v-if="extra.decision === 'APPROVE'">
+              <view v-for="(part,index) in extra.intervals" :key="index" class="mobile-subsection">
+                <NativeTextInput v-model="part.startAt" type="datetime-local" step="0.001" aria-label="核定开始时间" class="mobile-input" />
+                <NativeTextInput v-model="part.endAt" type="datetime-local" step="0.001" aria-label="核定结束时间" class="mobile-input" />
+                <NativeActionButton class="mobile-link" @click="extra.intervals.splice(index,1)">移除这一时段</NativeActionButton>
+              </view>
+              <NativeActionButton class="mobile-choice" @click="extra.intervals.push(blank())">增加核定时段</NativeActionButton>
+            </template>
+            <NativeTextInput v-else v-model="extra.reason" aria-label="驳回理由" class="mobile-input" maxlength="1000" />
+          </view>
+          <template v-if="item.status === 'DISPUTED'">
+            <h3>修正时段（北京时间）</h3>
+            <view v-for="(part,index) in correction" :key="index" class="mobile-subsection">
+              <NativeTextInput v-model="part.startAt" type="datetime-local" aria-label="修正开始时间" class="mobile-input" />
+              <NativeTextInput v-model="part.endAt" type="datetime-local" aria-label="修正结束时间" class="mobile-input" />
+              <NativeActionButton class="mobile-link" @click="correction.splice(index,1)">移除这一时段</NativeActionButton>
+            </view>
+            <NativeActionButton class="mobile-choice" @click="correction.push(blank())">增加修正时段</NativeActionButton>
+          </template>
+          <view class="mobile-field mobile-subsection"><text>处理意见</text><NativeTextInput v-model="opinion" aria-label="处理意见" class="mobile-input" maxlength="1000" /></view>
+          <NativeActionButton type="submit" class="mobile-primary" :disabled="saving">{{ item.status === 'DISPUTED' ? '保存异议处理' : '提交单位审核' }}</NativeActionButton>
+        </NativeForm>
+      </view>
+      <view v-if="cases.length" class="mobile-card mobile-stack">
+        <h2>超额计薪裁定</h2>
+        <view v-for="row in cases" :key="row.caseId" class="mobile-subsection">
+          <p>学生 {{ row.studentId }} · 本月上限 {{ row.limitMinutes }} 分钟</p>
+          <p>{{ row.status === 'PENDING' ? '待裁定' : '已提交' }}</p>
+          <NativeActionButton v-if="row.status === 'PENDING'" class="mobile-choice" @click="editOvertime(row)">录入裁定</NativeActionButton>
+          <p v-else v-for="part in row.items" :key="part.workHoursId" class="mobile-hint">班次 {{ part.shiftId }} · 实绩 {{ part.verifiedMinutes }} 分钟 · 计薪 {{ part.payableMinutes }} 分钟</p>
+          <NativeForm v-if="currentCase?.caseId === row.caseId" class="mobile-subsection" @submit.prevent="saveOvertime">
+            <view v-for="(item,index) in declarations" :key="item.id" class="mobile-subsection">
+              <h3>工时 {{ item.id }} · 核实 {{ row.items[index]?.verifiedMinutes }} 分钟</h3>
+              <view class="mobile-field"><text>最终计薪分钟</text><NativeTextInput v-model="item.payable" type="number" min="0" class="mobile-input" aria-label="最终计薪分钟" /></view>
+              <view class="mobile-field"><text>批准超额分钟</text><NativeTextInput v-model="item.approved" type="number" min="0" class="mobile-input" aria-label="批准超额分钟" /></view>
+              <view class="mobile-field"><text>制度依据</text><NativeTextInput v-model="item.basis" class="mobile-input" aria-label="制度依据" maxlength="1000" /></view>
+            </view>
+            <NativeActionButton type="submit" class="mobile-primary" :disabled="saving">提交超额裁定</NativeActionButton>
+          </NativeForm>
+        </view>
+      </view>
+      <view v-if="total > 20" class="mobile-actions">
+        <NativeActionButton class="mobile-choice" :disabled="page <= 1" @click="page--; load()">上一页</NativeActionButton>
+        <NativeActionButton class="mobile-choice" :disabled="page * 20 >= total" @click="page++; load()">下一页</NativeActionButton>
+      </view>
+    </main>
+  </view>
+</template>

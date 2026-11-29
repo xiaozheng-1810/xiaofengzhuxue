@@ -8,6 +8,10 @@ spring:
   jackson:
     deserialization:
       fail-on-unknown-properties: true
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
   mvc:
     problemdetails:
       enabled: false
@@ -44,3 +48,6 @@ app:
   bootstrap:
     username: ${APP_ADMIN_USERNAME:}
     password: ${APP_ADMIN_PASSWORD:}
+    center-username: ${APP_CENTER_USERNAME:}
+    center-password: ${APP_CENTER_PASSWORD:}
+  proof-directory: ${APP_FILE_DIR:./data/files}

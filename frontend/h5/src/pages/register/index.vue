@@ -1,150 +1,216 @@
 <script setup lang="ts">
-import { onShow } from '@dcloudio/uni-app'
-import { activeColleges, errorMessage, type DictionaryItem } from '@xiaofeng/api'
-import { computed, reactive, ref } from 'vue'
+import { onLoad } from '@dcloudio/uni-app'
+import { activeColleges, activeUnitTypes, errorMessage, myQualification, registerEmployer,
+  registerStudent, resubmitQualification, type DictionaryItem, type Qualification, type QualificationType } from '@xiaofeng/api'
+import { reactive, ref } from 'vue'
 import beeIcon from '../../../../shared/brand/bee-app-icon.png'
-import { NativeActionButton, NativeTextInput } from '../../components/nativeControls'
+import { NativeActionButton, NativeFileInput, NativeForm, NativeTextInput } from '../../components/nativeControls'
 
-const colleges = ref<DictionaryItem[]>([])
-const pending = ref(true)
+const type = ref<QualificationType>('STUDENT')
+const previous = ref<Qualification>()
+const revise = ref(false)
+const options = ref<DictionaryItem[]>([])
+const loading = ref(true)
+const saving = ref(false)
+const finished = ref(false)
 const error = ref('')
-const form = reactive({ fullName: '', studentNo: '', collegeId: '' })
-const selected = computed(() => colleges.value.find((college) => college.itemId === form.collegeId))
+const loadError = ref('')
+const file = ref<File>()
+const account = reactive({ username: '', password: '' })
+const student = reactive({ fullName: '', studentNo: '', collegeId: '' })
+const employer = reactive({ unitName: '', unitTypeCode: '', contactName: '', contactPhone: '' })
 const cameraCheck = import.meta.env.DEV || import.meta.env.VITE_ENABLE_CAMERA_CHECK === 'true'
-let requestSequence = 0
+let sequence = 0
 
-async function load() {
-  const sequence = ++requestSequence
-  pending.value = true
-  error.value = ''
+async function loadOptions() {
+  const current = ++sequence
+  loading.value = true
+  loadError.value = ''
   try {
-    const { data } = await activeColleges()
-    if (sequence !== requestSequence) return
-    colleges.value = data
-    if (form.collegeId && !selected.value) form.collegeId = ''
+    const response = type.value === 'STUDENT' ? await activeColleges() : await activeUnitTypes()
+    if (current === sequence) options.value = response.data
   } catch (failure) {
-    if (sequence !== requestSequence) return
-    error.value = errorMessage(failure)
-    colleges.value = []
+    if (current === sequence) {
+      options.value = []
+      loadError.value = errorMessage(failure)
+    }
   } finally {
-    if (sequence === requestSequence) pending.value = false
+    if (current === sequence) loading.value = false
   }
 }
 
-function openCameraCheck() {
-  uni.navigateTo({ url: '/pages/camera/index' })
+function selectType(value: QualificationType) {
+  if (type.value === value || saving.value) return
+  type.value = value
+  file.value = undefined
+  error.value = ''
+  void loadOptions()
 }
 
-onShow(load)
+function employerProof(event: Event) {
+  file.value = (event.target as HTMLInputElement).files?.[0]
+}
+
+async function submit() {
+  if (saving.value || (revise.value && !previous.value)) return
+  error.value = ''
+  const isStudent = type.value === 'STUDENT'
+  const fields = isStudent ? student : employer
+  if (Object.values(fields).some(value => !value.trim())
+      || (!revise.value && (!account.username.trim() || !account.password))) {
+    error.value = '请填写完整的申请资料'
+    return
+  }
+  const merchant = !isStudent && employer.unitTypeCode === 'CAMPUS_MERCHANT'
+  if (merchant && !file.value && !previous.value?.employer?.hasProof) {
+    error.value = '请上传校内经营证明'
+    return
+  }
+  const proof = merchant ? file.value : undefined
+  saving.value = true
+  try {
+    if (revise.value) {
+      await resubmitQualification({ ...fields }, proof)
+      uni.redirectTo({ url: '/pages/qualification/index' })
+    } else {
+      if (isStudent) await registerStudent({ ...account, ...student })
+      else await registerEmployer({ ...account, ...employer }, proof)
+      account.password = ''
+      finished.value = true
+    }
+  } catch (failure) {
+    error.value = errorMessage(failure)
+  } finally {
+    saving.value = false
+  }
+}
+
+async function initialize() {
+  if (revise.value) {
+    try {
+      const { data } = await myQualification()
+      if (data.status !== 'RETURNED') {
+        uni.redirectTo({ url: '/pages/qualification/index' })
+        return
+      }
+      previous.value = data
+      type.value = data.type
+      if (data.student) {
+        const { fullName, studentNo, collegeId } = data.student
+        Object.assign(student, { fullName, studentNo, collegeId })
+      }
+      if (data.employer) {
+        const { unitName, unitTypeCode, contactName, contactPhone } = data.employer
+        Object.assign(employer, { unitName, unitTypeCode, contactName, contactPhone })
+      }
+    } catch (failure) {
+      error.value = errorMessage(failure)
+      loading.value = false
+      return
+    }
+  }
+  await loadOptions()
+}
+
+onLoad((query) => {
+  revise.value = query?.mode === 'resubmit'
+  if (query?.type === 'employer') type.value = 'EMPLOYER'
+  void initialize()
+})
 </script>
 
 <template>
-  <view class="registration">
+  <view class="mobile-page">
     <view class="mobile-header">
       <view class="mobile-brand">
-        <img :src="beeIcon" class="brand-icon" width="34" height="34" alt="">
+        <img :src="beeIcon" class="mobile-icon" width="34" height="34" alt="">
         <text>小蜂助学</text>
       </view>
-      <h1>学生注册</h1>
+      <h1>{{ revise ? '补交资格资料' : type === 'STUDENT' ? '学生注册' : '用工单位入驻' }}</h1>
     </view>
-
-    <main class="registration-content">
-      <view class="registration-card">
-        <h2>在校信息</h2>
-        <view class="field">
-          <text class="field-label">姓名</text>
-          <NativeTextInput id="student-name" v-model="form.fullName" class="field-input"
-            aria-label="姓名" placeholder="请输入姓名" maxlength="80" />
-        </view>
-        <view class="field">
-          <text class="field-label">学号</text>
-          <NativeTextInput id="student-no" v-model="form.studentNo" class="field-input"
-            aria-label="学号" placeholder="请输入学号" maxlength="64" />
-        </view>
-        <view class="field">
-          <text id="college-label" class="field-label">学院</text>
-          <select id="college-id" v-model="form.collegeId" name="collegeId" class="field-input"
-            aria-labelledby="college-label" :disabled="pending || !colleges.length">
-            <option value="" disabled>{{ pending ? '正在加载学院' : error ? '学院加载失败' : '请选择学院' }}</option>
-            <option v-for="college in colleges" :key="college.itemId" :value="college.itemId">
-              {{ college.name }}
-            </option>
-          </select>
-          <view v-if="error" class="field-feedback" role="alert">
-            <text>{{ error }}</text>
-            <NativeActionButton class="text-button" @click="load">重试</NativeActionButton>
-          </view>
-          <text v-else-if="!pending && !colleges.length" class="field-feedback" role="status">暂无可选学院</text>
-        </view>
-        <p class="registration-note">当前可预览在校信息表单。注册提交通道将在资格认证功能上线后开放。</p>
+    <main class="mobile-content">
+      <view v-if="finished" class="mobile-card" role="status">
+        <h2>申请已提交</h2>
+        <p>请登录查看审核进度。</p>
+        <navigator class="mobile-primary" url="/pages/login/index" open-type="redirect">前往登录</navigator>
       </view>
-      <NativeActionButton v-if="cameraCheck" class="text-button camera-link" @click="openCameraCheck">
-        相机验证
-      </NativeActionButton>
+      <view v-else class="mobile-card">
+        <view v-if="!revise" class="mobile-switch" aria-label="注册身份">
+          <NativeActionButton :class="{ selected: type === 'STUDENT' }" :aria-pressed="type === 'STUDENT'"
+            @click="selectType('STUDENT')">学生</NativeActionButton>
+          <NativeActionButton :class="{ selected: type === 'EMPLOYER' }" :aria-pressed="type === 'EMPLOYER'"
+            @click="selectType('EMPLOYER')">用工单位</NativeActionButton>
+        </view>
+        <NativeForm v-if="!revise || previous" @submit.prevent="submit">
+          <template v-if="!revise">
+            <view class="mobile-field">
+              <text>账号</text>
+              <NativeTextInput v-model="account.username" aria-label="账号" class="mobile-input" maxlength="80"
+                placeholder="请输入账号" autocomplete="username" />
+            </view>
+            <view class="mobile-field">
+              <text>密码</text>
+              <NativeTextInput v-model="account.password" aria-label="密码" class="mobile-input" type="password"
+                maxlength="72" placeholder="请设置密码" autocomplete="new-password" />
+            </view>
+          </template>
+          <template v-if="type === 'STUDENT'">
+            <view class="mobile-field">
+              <text>姓名</text>
+              <NativeTextInput v-model="student.fullName" aria-label="姓名" class="mobile-input" maxlength="80" placeholder="请输入姓名" />
+            </view>
+            <view class="mobile-field">
+              <text>学号</text>
+              <NativeTextInput v-model="student.studentNo" aria-label="学号" class="mobile-input" maxlength="64" placeholder="请输入学号" />
+            </view>
+            <view class="mobile-field">
+              <text>学院</text>
+              <select v-model="student.collegeId" aria-label="学院" class="mobile-input" :disabled="loading || !options.length">
+                <option value="" disabled>{{ loading ? '正在加载学院' : '请选择学院' }}</option>
+                <option v-for="item in options" :key="item.itemId" :value="item.itemId">{{ item.name }}</option>
+              </select>
+            </view>
+          </template>
+          <template v-else>
+            <view class="mobile-field">
+              <text>单位名称</text>
+              <NativeTextInput v-model="employer.unitName" aria-label="单位名称" class="mobile-input" maxlength="160" />
+            </view>
+            <view class="mobile-field">
+              <text>单位类型</text>
+              <select v-model="employer.unitTypeCode" aria-label="单位类型" class="mobile-input" :disabled="loading || !options.length">
+                <option value="" disabled>{{ loading ? '正在加载类型' : '请选择单位类型' }}</option>
+                <option v-for="item in options" :key="item.itemId" :value="item.code">{{ item.name }}</option>
+              </select>
+            </view>
+            <view class="mobile-field">
+              <text>经办人姓名</text>
+              <NativeTextInput v-model="employer.contactName" aria-label="经办人姓名" class="mobile-input" maxlength="80" />
+            </view>
+            <view class="mobile-field">
+              <text>联系方式</text>
+              <NativeTextInput v-model="employer.contactPhone" aria-label="联系方式" class="mobile-input" maxlength="80" type="tel" />
+            </view>
+            <view v-if="employer.unitTypeCode === 'CAMPUS_MERCHANT'" class="mobile-field">
+              <text>校内经营证明</text>
+              <NativeFileInput aria-label="校内经营证明" accept="application/pdf,image/jpeg,image/png" @change="employerProof" />
+              <p class="mobile-hint">{{ previous?.employer?.hasProof ? '可以沿用原证明，或上传替换文件。' : '支持 PDF、JPEG、PNG，最大 10MB。' }}</p>
+            </view>
+          </template>
+          <p v-if="loadError" class="mobile-error" role="alert">{{ loadError }}</p>
+          <NativeActionButton v-if="loadError" class="mobile-link" @click="loadOptions">重试</NativeActionButton>
+          <p v-else-if="!loading && !options.length" class="mobile-hint" role="status">暂无可选项</p>
+          <NativeActionButton class="mobile-primary" type="submit" :disabled="saving || loading || !options.length">
+            {{ saving ? '正在提交' : revise ? '补交资料' : '提交申请' }}
+          </NativeActionButton>
+        </NativeForm>
+        <p v-else-if="loading" role="status">正在读取资格申请</p>
+        <p v-if="error" class="mobile-error" role="alert">{{ error }}</p>
+        <navigator class="mobile-link" :url="revise ? '/pages/qualification/index' : '/pages/login/index'" open-type="redirect">
+          {{ revise ? '返回审核进度' : '返回登录' }}
+        </navigator>
+      </view>
+      <navigator v-if="cameraCheck && !revise" class="mobile-link" url="/pages/camera/index">相机验证</navigator>
     </main>
   </view>
 </template>
-
-<style scoped>
-.registration { min-height: 100dvh; }
-.mobile-header {
-  background: #174740;
-  color: #fbfcf9;
-  padding: calc(18px + env(safe-area-inset-top)) max(20px, calc((100vw - 450px) / 2)) 23px;
-}
-.mobile-brand { display: flex; align-items: center; gap: 9px; font-weight: 700; }
-.brand-icon {
-  display: block;
-  flex: none;
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 20%);
-}
-h1 { margin: 15px 0 0; font-size: 25px; line-height: 1.25; }
-h2 { margin: 0 0 20px; font-size: 19px; }
-.registration-content { max-width: 490px; margin: auto; padding: 18px 16px calc(24px + env(safe-area-inset-bottom)); }
-.registration-card { padding: 20px; border: 1px solid #d5dfda; border-radius: 14px; background: #fff; }
-.field { margin-bottom: 17px; min-width: 0; }
-.field-label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600; }
-.field-input {
-  display: block;
-  box-sizing: border-box;
-  width: 100%;
-  height: 48px;
-  padding: 0 11px;
-  border: 1px solid #aebfba;
-  border-radius: 8px;
-  background: #fff;
-  color: #173842;
-  font: inherit;
-}
-select.field-input { padding-right: 8px; text-overflow: ellipsis; }
-.field-input:disabled { color: #546b67; background: #f3f7f3; opacity: 1; }
-.field-input:focus-visible, .text-button:focus-visible { outline: 2px solid #12655f; outline-offset: 2px; }
-.field-feedback {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 7px;
-  font-size: 13px;
-  color: #546b67;
-}
-.registration-note { margin: 0; padding-top: 11px; border-top: 1px solid #d5dfda; color: #546b67; font-size: 13px; }
-.text-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  margin: 0;
-  padding: 0 8px;
-  border: 0;
-  background: transparent;
-  color: #12655f;
-  font-size: 14px;
-  text-decoration: underline;
-  cursor: pointer;
-}
-.camera-link { margin-top: 6px; }
-</style>

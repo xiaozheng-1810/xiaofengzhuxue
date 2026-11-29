@@ -34,20 +34,41 @@ public class DictionaryServiceImpl implements DictionaryService {
 
     @Override
     public List<DictionaryItemResponse> listActiveColleges() {
-        return mapper.listActive(COLLEGE).stream().map(DictionaryServiceImpl::response).toList();
+        return activeOptions(COLLEGE);
+    }
+
+    @Override
+    public List<DictionaryItemResponse> listActiveUnitTypes() {
+        return activeOptions("UNIT_TYPE");
+    }
+
+    @Override
+    public List<DictionaryItemResponse> listActivePostCategories() {
+        return activeOptions("POST_CATEGORY");
+    }
+
+    private List<DictionaryItemResponse> activeOptions(String group) {
+        return mapper.listActive(group).stream().map(DictionaryServiceImpl::response).toList();
     }
 
     @Override
     @Transactional(readOnly = true)
     public PageResponse<DictionaryItemResponse> listColleges(SessionPrincipal actor, DictionaryQuery query) {
+        return listGroup(actor, "colleges", query);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<DictionaryItemResponse> listGroup(SessionPrincipal actor, String type, DictionaryQuery query) {
         actor.requireAdminPermission("dictionary.read");
+        String group = group(type);
         String status = query.getActive() == null ? null : status(query.getActive());
         String queryText = query.getKeyword();
         String keyword = queryText == null || queryText.isBlank() ? null
                 : queryText.strip().replace("!", "!!").replace("%", "!%").replace("_", "!_");
-        long total = mapper.countItems(COLLEGE, status, keyword);
+        long total = mapper.countItems(group, status, keyword);
         List<DictionaryItemResponse> items = query.offset() >= total ? List.of()
-                : mapper.listItems(COLLEGE, status, keyword, query.getPageSize(), query.offset()).stream()
+                : mapper.listItems(group, status, keyword, query.getPageSize(), query.offset()).stream()
                         .map(DictionaryServiceImpl::response).toList();
         return new PageResponse<>(items, query.getPage(), query.getPageSize(), total);
     }
@@ -55,14 +76,24 @@ public class DictionaryServiceImpl implements DictionaryService {
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public DictionaryItemResponse createCollege(SessionPrincipal actor, CreateDictionaryItem request) {
+        return createItem(actor, "colleges", request);
+    }
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public DictionaryItemResponse createItem(SessionPrincipal actor, String type, CreateDictionaryItem request) {
+        String group = group(type);
         try {
             actor.requireAdminPermission("dictionary.write");
-            var item = new DictionaryItem(COLLEGE, request.code().strip(), request.name().strip());
+            if ("UNIT_TYPE".equals(group) && !List.of("SCHOOL_DEPARTMENT", "CAMPUS_MERCHANT").contains(request.code().strip())) {
+                throw ApiException.invalid("code", "请选择首版约定的单位类型编码");
+            }
+            var item = new DictionaryItem(group, request.code().strip(), request.name().strip());
             insert(item);
-            audit.success(actor, CREATE, COLLEGE, item.getId());
+            audit.success(actor, CREATE, group, item.getId());
             return response(item);
         } catch (RuntimeException failure) {
-            audit.failureOnRollback(actor, CREATE, COLLEGE, null, failure);
+            audit.failureOnRollback(actor, CREATE, group, null, failure);
             throw failure;
         }
     }
@@ -70,10 +101,17 @@ public class DictionaryServiceImpl implements DictionaryService {
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public DictionaryItemResponse updateCollege(SessionPrincipal actor, String itemId, UpdateDictionaryItem changes) {
+        return updateItem(actor, "colleges", itemId, changes);
+    }
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public DictionaryItemResponse updateItem(SessionPrincipal actor, String type, String itemId, UpdateDictionaryItem changes) {
+        String group = group(type);
         Long targetId = null;
         try {
             actor.requireAdminPermission("dictionary.write");
-            var item = mapper.lockItem(COLLEGE, parseItemId(itemId));
+            var item = mapper.lockItem(group, parseItemId(itemId));
             if (item == null) {
                 throw ApiException.notFound();
             }
@@ -82,13 +120,13 @@ public class DictionaryServiceImpl implements DictionaryService {
             String name = changes.getName() == null ? item.getLabel() : changes.getName().strip();
             String status = changes.getActive() == null ? item.getStatus() : status(changes.getActive());
             if ((!name.equals(item.getLabel()) || !status.equals(item.getStatus()))
-                    && mapper.updateItem(COLLEGE, targetId, name, status) != 1) {
+                    && mapper.updateItem(group, targetId, name, status) != 1) {
                 throw ApiException.notFound();
             }
-            audit.success(actor, UPDATE, COLLEGE, targetId);
+            audit.success(actor, UPDATE, group, targetId);
             return new DictionaryItemResponse(itemId, item.getItemCode(), name, DictionaryItem.ACTIVE.equals(status));
         } catch (RuntimeException failure) {
-            audit.failureOnRollback(actor, UPDATE, COLLEGE, targetId, failure);
+            audit.failureOnRollback(actor, UPDATE, group, targetId, failure);
             throw failure;
         }
     }
@@ -97,7 +135,8 @@ public class DictionaryServiceImpl implements DictionaryService {
         try {
             mapper.insert(item);
         } catch (DuplicateKeyException conflict) {
-            throw new ApiException(HttpStatus.CONFLICT, "ALREADY_EXISTS", "学院编码已存在");
+            throw new ApiException(HttpStatus.CONFLICT, "ALREADY_EXISTS",
+                    COLLEGE.equals(item.getDictCode()) ? "学院编码已存在" : "字典编码已存在");
         }
     }
 
@@ -123,6 +162,15 @@ public class DictionaryServiceImpl implements DictionaryService {
 
     private static String status(boolean active) {
         return active ? DictionaryItem.ACTIVE : DictionaryItem.DISABLED;
+    }
+
+    private static String group(String type) {
+        return switch (type) {
+            case "colleges" -> COLLEGE;
+            case "post-categories" -> "POST_CATEGORY";
+            case "unit-types" -> "UNIT_TYPE";
+            default -> throw ApiException.notFound();
+        };
     }
 
     private static DictionaryItemResponse response(DictionaryItem item) {

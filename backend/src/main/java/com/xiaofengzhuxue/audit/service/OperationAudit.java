@@ -29,6 +29,15 @@ public class OperationAudit {
         write(new Entry(actor, action, targetType, targetId, TraceFilter.traceId(), "OK", null));
     }
 
+    public void registration(long accountId, String role, Long unitId, long applicationId) {
+        mapper.insert(accountId, role, unitId, "REGISTER_" + role, role + "_VERIFICATION",
+                applicationId, TraceFilter.traceId(), "OK", null);
+    }
+
+    public void system(String action, String targetType, long targetId) {
+        write(new Entry(null, action, targetType, targetId, java.util.UUID.randomUUID().toString(), "OK", null));
+    }
+
     public void failure(SessionPrincipal actor, String action, String targetType, Long targetId, ApiException error) {
         write(new Entry(actor, action, targetType, targetId, TraceFilter.traceId(), error.code(), error.getMessage()));
     }

@@ -1,6 +1,16 @@
 {
   "pages": [
+    { "path": "pages/login/index", "style": { "navigationStyle": "custom" } },
     { "path": "pages/register/index", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/qualification/index", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/jobs/index", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/my-shifts/index", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/attendance/index", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/work-hours/index", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/settlements/index", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/employer-shifts/index", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/employer-work-hours/index", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/messages/index", "style": { "navigationStyle": "custom" } },
     { "path": "pages/camera/index", "style": { "navigationBarTitleText": "相机验证" } }
   ],
   "globalStyle": {

@@ -66,8 +66,9 @@ function csrf(): Promise<CsrfToken> {
 }
 
 interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PATCH'
+  method?: 'GET' | 'POST' | 'PATCH' | 'PUT'
   json?: object
+  form?: FormData
 }
 
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<ApiResponse<T>> {
@@ -87,7 +88,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
       method,
       headers,
       credentials: 'same-origin',
-      body: options.json === undefined ? undefined : JSON.stringify(options.json),
+      body: options.form ?? (options.json === undefined ? undefined : JSON.stringify(options.json)),
     })
   } catch {
     throw new ApiError(0, 'NETWORK_ERROR', '无法连接服务，请检查网络后重试')
@@ -134,4 +135,152 @@ export function activeColleges() {
 
 export function errorMessage(error: unknown): string {
   return error instanceof ApiError ? error.message : '操作未完成，请稍后重试'
+}
+
+export type QualificationStatus = 'PENDING' | 'APPROVED' | 'RETURNED'
+export type QualificationType = 'STUDENT' | 'EMPLOYER'
+
+export interface StudentForm {
+  fullName: string
+  studentNo: string
+  collegeId: string
+}
+
+export interface EmployerForm {
+  unitName: string
+  unitTypeCode: string
+  contactName: string
+  contactPhone: string
+}
+
+interface RegistrationAccount {
+  username: string
+  password: string
+}
+
+export interface Qualification {
+  applicationId: string
+  type: QualificationType
+  status: QualificationStatus
+  submittedAt: string
+  reviewReason?: string
+  reviewerId?: string
+  hardshipRecognized?: boolean
+  student?: StudentForm & { collegeName: string }
+  employer?: EmployerForm & { hasProof: boolean }
+  history: { status: QualificationStatus; at: string; reason?: string }[]
+}
+
+export const qualificationLabels: Record<QualificationStatus, string> = {
+  PENDING: '待审核', APPROVED: '已通过', RETURNED: '已退回',
+}
+
+export function activeUnitTypes() {
+  return request<DictionaryItem[]>('/dictionaries/unit-types')
+}
+
+export function registerStudent(input: StudentForm & RegistrationAccount) {
+  return request<Qualification>('/auth/registrations/student', { method: 'POST', json: input })
+}
+
+export function registerEmployer(input: EmployerForm & RegistrationAccount, proof?: File) {
+  return request<Qualification>('/auth/registrations/employer', {
+    method: 'POST', form: multipartQualification(input, proof),
+  })
+}
+
+export function myQualification() {
+  return request<Qualification>('/me/qualification')
+}
+
+export function resubmitQualification(input: StudentForm | EmployerForm, proof?: File) {
+  return request<Qualification>('/me/qualification/resubmit', {
+    method: 'POST', form: multipartQualification(input, proof),
+  })
+}
+
+function multipartQualification(input: StudentForm | EmployerForm, proof?: File) {
+  const form = new FormData()
+  form.append('form', new Blob([JSON.stringify(input)], { type: 'application/json' }))
+  if (proof) form.append('proof', proof)
+  return form
+}
+
+export function listQualifications(filters: {
+  page: number; pageSize: number; type?: QualificationType; status?: QualificationStatus
+}) {
+  const params = new URLSearchParams({ page: String(filters.page), pageSize: String(filters.pageSize) })
+  if (filters.type) params.set('type', filters.type)
+  if (filters.status) params.set('status', filters.status)
+  return request<Page<Qualification>>('/qualification-applications?' + params)
+}
+
+function qualificationPath(applicationId: string) {
+  return '/qualification-applications/' + encodeURIComponent(applicationId)
+}
+
+export function qualificationDetail(applicationId: string) {
+  return request<Qualification>(qualificationPath(applicationId))
+}
+
+export function reviewQualification(applicationId: string, decision: 'APPROVE' | 'RETURN', reason?: string) {
+  return request<Qualification>(qualificationPath(applicationId) + '/review', {
+    method: 'POST', json: reason ? { decision, reason } : { decision },
+  })
+}
+
+export function updateHardship(applicationId: string, recognized: boolean) {
+  return request<Qualification>(qualificationPath(applicationId) + '/hardship', {
+    method: 'PATCH', json: { recognized },
+  })
+}
+
+export async function downloadResource(path: string, defaultName: string) {
+  let response: Response
+  try {
+    response = await fetch('/api' + path, { credentials: 'same-origin' })
+  } catch {
+    throw new ApiError(0, 'NETWORK_ERROR', '无法连接服务，请检查网络后重试')
+  }
+  if (!response.ok || response.headers.get('Content-Type')?.includes('application/json')) {
+    const body = await response.json().catch(() => undefined) as ApiResponse<null> | undefined
+    if (body?.code === 'UNAUTHENTICATED') csrfRequest = undefined
+    throw new ApiError(response.status, body?.code ?? 'SERVICE_UNAVAILABLE',
+      body?.message ?? '文件无法下载，请重试', body?.traceId)
+  }
+  const disposition = response.headers.get('Content-Disposition') ?? ''
+  const encodedName = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1]
+  const file = await response.blob()
+  const href = URL.createObjectURL(file)
+  const anchor = document.createElement('a')
+  anchor.href = href
+  anchor.download = encodedName ? decodeURIComponent(encodedName) : defaultName
+  document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
+  setTimeout(() => URL.revokeObjectURL(href), 1000)
+}
+
+export function downloadQualificationProof(applicationId: string) {
+  return downloadResource(qualificationPath(applicationId) + '/proof', '经营证明')
+}
+
+export interface Message {
+  messageId: string
+  type: string
+  title: string
+  summary: string
+  target?: { type: string; id: string; shiftId?: string; applicationId?: string }
+  createdAt: string
+  readAt?: string
+}
+
+export function listMessages(filters: { page: number; unread?: boolean }) {
+  const query = new URLSearchParams({ page: String(filters.page), pageSize: '20' })
+  if (filters.unread !== undefined) query.set('unread', String(filters.unread))
+  return request<Page<Message>>('/messages?' + query.toString())
+}
+
+export function markMessageRead(id: string) {
+  return request<Message>('/messages/' + encodeURIComponent(id) + '/read', { method: 'PATCH' })
 }

@@ -61,6 +61,7 @@ async function submit() {
             登录
           </ElButton>
         </ElForm>
+        <p class="login-registration"><RouterLink to="/register-employer">用工单位申请入驻</RouterLink></p>
       </section>
     </div>
   </main>

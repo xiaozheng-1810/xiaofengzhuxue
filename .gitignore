@@ -5,6 +5,8 @@ dist/
 coverage/
 playwright-report/
 test-results/
+/data/
+/backend/data/
 
 # Local settings and credentials
 .env

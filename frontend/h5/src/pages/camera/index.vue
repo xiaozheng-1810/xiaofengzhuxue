@@ -1,10 +1,21 @@
 <script setup lang="ts">
-import { onHide, onUnload } from '@dcloudio/uni-app'
+import { onHide, onLoad, onUnload } from '@dcloudio/uni-app'
 import { BrowserQRCodeReader, type IScannerControls } from '@zxing/browser'
+import { errorMessage } from '@xiaofeng/api'
+import { findMatches, punch, type Action, type Candidate } from '@xiaofeng/api/attendance'
+import { timeLabel } from '@xiaofeng/api/recruitment'
 import { onBeforeUnmount, ref } from 'vue'
 import { NativeActionButton } from '../../components/nativeControls'
 
 const enabled = import.meta.env.DEV || import.meta.env.VITE_ENABLE_CAMERA_CHECK === 'true'
+const attendance = ref(false)
+const action = ref<Action>('CHECK_IN')
+const qrToken = ref('')
+const candidates = ref<Candidate[]>([])
+const selectedId = ref('')
+const sending = ref(false)
+const matchBusy = ref(false)
+const submitted = ref<{ qrToken: string; action: Action; assignmentId: string; requestId: string }>()
 const busy = ref(false)
 const running = ref(false)
 const result = ref('')
@@ -28,6 +39,10 @@ async function start() {
   if (busy.value || running.value) return
   error.value = ''
   result.value = ''
+  qrToken.value = ''
+  selectedId.value = ''
+  candidates.value = []
+  submitted.value = undefined
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
     error.value = '请从可信 HTTPS 地址打开此页面后重试'
     return
@@ -59,8 +74,14 @@ async function start() {
     const reader = new BrowserQRCodeReader()
     const controls = await reader.decodeFromStream(stream, video, (decoded) => {
       if (decoded && current === generation) {
-        result.value = decoded.getText()
+        const value = decoded.getText()
         stop()
+        if (attendance.value) {
+          qrToken.value = value
+          void match()
+        } else {
+          result.value = value
+        }
       }
     })
     if (current !== generation) {
@@ -81,6 +102,45 @@ async function start() {
   }
 }
 
+async function match() {
+  if (!qrToken.value || matchBusy.value) return
+  matchBusy.value = true
+  error.value = ''
+  try {
+    candidates.value = (await findMatches(qrToken.value, action.value)).data.candidates
+    selectedId.value = candidates.value.length === 1 ? candidates.value[0]!.assignmentId : ''
+    if (!candidates.value.length) error.value = '当前没有可打卡的排班'
+  } catch (failure) {
+    error.value = errorMessage(failure)
+  } finally {
+    matchBusy.value = false
+  }
+}
+
+async function submit() {
+  if (!selectedId.value || sending.value) return
+  const request = submitted.value ?? {
+    qrToken: qrToken.value, action: action.value, assignmentId: selectedId.value, requestId: crypto.randomUUID(),
+  }
+  submitted.value = request
+  sending.value = true
+  error.value = ''
+  try {
+    const { data } = await punch(request)
+    result.value = (data.action === 'CHECK_IN' ? '签到成功' : '签退成功') + ' · ' + timeLabel(data.recordedAt)
+    candidates.value = []
+    selectedId.value = ''
+    qrToken.value = ''
+    submitted.value = undefined
+  } catch (failure) {
+    error.value = errorMessage(failure)
+  } finally {
+    sending.value = false
+  }
+}
+
+onLoad(query => { attendance.value = query?.mode === 'attendance' })
+
 onHide(stop)
 onUnload(stop)
 onBeforeUnmount(() => {
@@ -92,16 +152,34 @@ onBeforeUnmount(() => {
 
 <template>
   <main class="camera-page">
-    <h1>相机验证</h1>
-    <template v-if="enabled">
-      <p>开启相机，将测试二维码放入取景框。</p>
+    <h1>{{ attendance ? '扫码考勤' : '相机验证' }}</h1>
+    <template v-if="enabled || attendance">
+      <view v-if="attendance" class="mobile-switch" aria-label="考勤动作">
+        <NativeActionButton :class="{ selected: action === 'CHECK_IN' }" :disabled="busy || running || matchBusy || !!qrToken || sending"
+          :aria-pressed="action === 'CHECK_IN'" @click="action = 'CHECK_IN'">签到</NativeActionButton>
+        <NativeActionButton :class="{ selected: action === 'CHECK_OUT' }" :disabled="busy || running || matchBusy || !!qrToken || sending"
+          :aria-pressed="action === 'CHECK_OUT'" @click="action = 'CHECK_OUT'">签退</NativeActionButton>
+      </view>
+      <p>{{ attendance ? '选择签到或签退，再扫描工作地点二维码。' : '开启相机，将测试二维码放入取景框。' }}</p>
       <view id="camera-preview" class="camera-preview" />
       <view class="camera-actions">
         <NativeActionButton v-if="running || busy" class="camera-button" @click="stop">停止相机</NativeActionButton>
-        <NativeActionButton v-else class="camera-button" @click="start">开启相机</NativeActionButton>
+        <NativeActionButton v-else class="camera-button" :disabled="sending || matchBusy" @click="start">{{ qrToken ? '重新扫码' : '开启相机' }}</NativeActionButton>
       </view>
       <p v-if="busy" role="status">等待相机权限</p>
-      <p v-if="result" class="camera-result" role="status">已识别二维码 {{ result }}</p>
+      <p v-if="matchBusy" role="status">正在匹配排班</p>
+      <view v-if="attendance && candidates.length" class="mobile-card mobile-stack">
+        <h2>选择班次</h2>
+        <label v-for="item in candidates" :key="item.assignmentId" class="camera-candidate">
+          <input type="radio" name="assignmentId" :checked="selectedId === item.assignmentId"
+            :disabled="!!submitted" @click="selectedId = item.assignmentId">
+          <span>{{ item.postTitle }} · {{ item.locationName }} · {{ timeLabel(item.startAt) }}</span>
+        </label>
+        <NativeActionButton class="mobile-primary" :disabled="!selectedId || sending" @click="submit">
+          {{ sending ? '正在提交' : submitted ? '重试打卡' : action === 'CHECK_IN' ? '确认签到' : '确认签退' }}
+        </NativeActionButton>
+      </view>
+      <p v-if="result" class="camera-result" role="status">{{ attendance ? result : '已识别二维码 ' + result }}</p>
       <p v-if="error" class="camera-error" role="alert">{{ error }}</p>
     </template>
     <p v-else>当前环境未开放相机验证。</p>
@@ -142,4 +220,5 @@ p { color: #405954; overflow-wrap: anywhere; }
 .camera-button:focus-visible { outline: 2px solid #12655f; outline-offset: 3px; }
 .camera-result { color: #12655f; }
 .camera-error { color: #a72525; }
+.camera-candidate { display: flex; align-items: start; gap: 8px; margin-bottom: 12px; }
 </style>

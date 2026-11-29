@@ -20,3 +20,17 @@ export const NativeActionButton = defineComponent({
     return () => h('button', { type: 'button', ...attrs }, slots.default?.())
   },
 })
+
+export const NativeFileInput = defineComponent({
+  inheritAttrs: false,
+  setup(_props, { attrs }) {
+    return () => h('input', { ...attrs, type: 'file' })
+  },
+})
+
+export const NativeForm = defineComponent({
+  inheritAttrs: false,
+  setup(_props, { attrs, slots }) {
+    return () => h('form', attrs, slots.default?.())
+  },
+})

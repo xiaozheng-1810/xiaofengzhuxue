@@ -14,11 +14,25 @@ public record SessionPrincipal(long accountId, long sessionVersion, String displ
                                List<PermissionGrant> grants, String qualificationStatus, Long unitId,
                                Instant expiresAt) {
     public void requireAdminPermission(String permission) {
-        boolean allowed = grants.stream().anyMatch(grant -> "ADMIN".equals(grant.roleCode())
-                && "ACTION".equals(grant.kind()) && permission.equals(grant.permissionCode())
-                && "CAMPUS".equals(grant.dataScope()));
-        if (!allowed) {
+        requirePermission("ADMIN", permission, "CAMPUS");
+    }
+
+    public void requirePermission(String role, String permission, String scope) {
+        if (!hasPermission(role, permission, scope)) {
             throw ApiException.forbidden();
+        }
+    }
+
+    public boolean hasPermission(String role, String permission, String scope) {
+        return grants.stream().anyMatch(grant -> role.equals(grant.roleCode())
+                && "ACTION".equals(grant.kind()) && permission.equals(grant.permissionCode())
+                && scope.equals(grant.dataScope()));
+    }
+
+    public void requireQualification() {
+        if (!"APPROVED".equals(qualificationStatus)) {
+            throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN,
+                    "QUALIFICATION_REQUIRED", "请先完成资格审核");
         }
     }
 

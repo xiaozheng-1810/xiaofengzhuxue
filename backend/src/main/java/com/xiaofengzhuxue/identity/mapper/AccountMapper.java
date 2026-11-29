@@ -57,4 +57,17 @@ public interface AccountMapper {
             WHERE u.username = #{username} AND r.role_code = 'ADMIN'
             """)
     int grantAdminRole(@Param("username") String username);
+
+    @Insert("""
+            INSERT INTO sys_user (username, password_hash, display_name)
+            VALUES (#{username}, #{passwordHash}, #{displayName})
+            """)
+    void insertAccount(@Param("username") String username, @Param("passwordHash") String passwordHash,
+                       @Param("displayName") String displayName);
+
+    @Insert("""
+            INSERT INTO sys_user_role (user_id, role_id)
+            SELECT #{accountId}, r.id FROM sys_role r WHERE r.role_code = #{role} AND r.status = 'ACTIVE'
+            """)
+    int grantRole(@Param("accountId") long accountId, @Param("role") String role);
 }

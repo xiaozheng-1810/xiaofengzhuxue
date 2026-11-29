@@ -20,6 +20,10 @@ import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 
 @Configuration
 public class SecurityConfiguration {
+    private static final String[] ANONYMOUS_WRITES = {
+            "/api/auth/login", "/api/auth/registrations/student", "/api/auth/registrations/employer"
+    };
+
     @Bean
     PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
@@ -43,9 +47,10 @@ public class SecurityConfiguration {
                                 responses.write(response, ApiException.unauthenticated()))
                         .accessDeniedHandler((request, response, error) -> {
                             if (error instanceof CsrfException) {
-                                boolean login = "/api/auth/login".equals(request.getServletPath());
+                                boolean anonymousWrite = java.util.Arrays.asList(ANONYMOUS_WRITES)
+                                        .contains(request.getServletPath());
                                 boolean hasSession = SecurityContextHolder.getContext().getAuthentication() != null;
-                                responses.write(response, login || hasSession
+                                responses.write(response, anonymousWrite || hasSession
                                         ? ApiException.csrfInvalid() : ApiException.unauthenticated());
                             } else {
                                 responses.write(response, ApiException.forbidden());
@@ -54,8 +59,8 @@ public class SecurityConfiguration {
                 .addFilterBefore(new SessionAuthenticationFilter(accounts, responses), CsrfFilter.class)
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/auth/csrf", "/api/dictionaries/*").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/auth/csrf", "/api/dictionaries/*", "/api/posts", "/api/posts/*").permitAll()
+                        .requestMatchers(HttpMethod.POST, ANONYMOUS_WRITES).permitAll()
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().permitAll())
                 .build();

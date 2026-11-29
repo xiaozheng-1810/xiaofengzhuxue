@@ -10,7 +10,12 @@ import java.util.List;
 
 public interface DictionaryService {
     List<DictionaryItemResponse> listActiveColleges();
+    List<DictionaryItemResponse> listActiveUnitTypes();
+    List<DictionaryItemResponse> listActivePostCategories();
     PageResponse<DictionaryItemResponse> listColleges(SessionPrincipal actor, DictionaryQuery query);
     DictionaryItemResponse createCollege(SessionPrincipal actor, CreateDictionaryItem item);
     DictionaryItemResponse updateCollege(SessionPrincipal actor, String itemId, UpdateDictionaryItem changes);
+    PageResponse<DictionaryItemResponse> listGroup(SessionPrincipal actor, String type, DictionaryQuery query);
+    DictionaryItemResponse createItem(SessionPrincipal actor, String type, CreateDictionaryItem item);
+    DictionaryItemResponse updateItem(SessionPrincipal actor, String type, String itemId, UpdateDictionaryItem changes);
 }

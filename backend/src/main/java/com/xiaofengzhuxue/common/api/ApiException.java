@@ -55,6 +55,18 @@ public final class ApiException extends RuntimeException {
         return new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "资源不存在或不可访问");
     }
 
+    public static ApiException conflict(String message) {
+        return new ApiException(HttpStatus.CONFLICT, "STATE_CONFLICT", message);
+    }
+
+    public static ApiException conflict(String code, String message, Object data) {
+        return new ApiException(HttpStatus.CONFLICT, code, message, data);
+    }
+
+    public static ApiException duplicate(String message) {
+        return new ApiException(HttpStatus.CONFLICT, "ALREADY_EXISTS", message);
+    }
+
     public static ApiException internalError() {
         return new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "服务暂时无法完成请求");
     }

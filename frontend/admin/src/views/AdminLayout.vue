@@ -9,13 +9,22 @@ import { useSession } from '../session'
 const session = useSession()
 const router = useRouter()
 const busy = ref(false)
-const routePermissions: Record<string, string> = {
+const routePermissions: Record<string, string | string[]> = {
   '/dictionaries/colleges': 'dictionary.read',
   '/audit-logs': 'audit.read',
+  '/qualifications': 'center.qualification',
+  '/qualification': 'employer.qualification',
+  '/locations': 'dictionary.read',
+  '/business-rules': 'center.rules',
+  '/posts': 'employer.recruitment',
+  '/post-reviews': 'center.recruitment',
+  '/attendance': 'employer.attendance',
+  '/work-hours': ['center.work-hours', 'employer.work-hours'],
+  '/settlements': ['center.settlement', 'employer.settlement'],
 }
 const menus = computed(() => (session.actor?.menus ?? []).filter((menu) => {
   const permission = routePermissions[menu.path]
-  return permission && session.can(permission)
+  return Array.isArray(permission) ? permission.some(session.can) : permission && session.can(permission)
 }))
 
 async function logout() {
@@ -39,13 +48,14 @@ async function logout() {
         小蜂助学
       </RouterLink>
       <div class="session-controls">
+        <RouterLink to="/messages">消息</RouterLink>
         <span>{{ session.actor?.displayName }}</span>
         <ElButton size="small" plain :loading="busy" @click="logout">退出登录</ElButton>
       </div>
     </header>
     <aside v-if="menus.length" class="sidebar">
-      <nav aria-label="系统管理">
-        <p>系统管理</p>
+      <nav aria-label="业务导航">
+        <p>{{ session.actor?.roles.includes('ADMIN') ? '系统管理' : '业务办理' }}</p>
         <RouterLink v-for="menu in menus" :key="menu.code" :to="menu.path">{{ menu.label }}</RouterLink>
       </nav>
     </aside>

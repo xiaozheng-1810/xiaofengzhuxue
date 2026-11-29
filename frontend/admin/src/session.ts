@@ -36,12 +36,18 @@ export const useSession = defineStore('session', () => {
   }
 
   function can(permission: string) {
-    return !!actor.value?.roles.includes('ADMIN') && actor.value.permissions.includes(permission)
+    const identity = actor.value
+    if (!identity?.permissions.includes(permission)) return false
+    const role = permission.startsWith('center.') ? 'CENTER'
+      : permission.startsWith('employer.') ? 'EMPLOYER' : 'ADMIN'
+    return identity.roles.includes(role)
   }
 
   function landingPath() {
     if (can('dictionary.read')) return '/dictionaries/colleges'
     if (can('audit.read')) return '/audit-logs'
+    if (can('center.qualification')) return '/qualifications'
+    if (can('employer.qualification')) return '/qualification'
     return '/access'
   }
 

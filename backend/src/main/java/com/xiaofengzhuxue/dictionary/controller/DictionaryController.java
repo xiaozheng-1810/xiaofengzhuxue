@@ -40,6 +40,37 @@ public class DictionaryController {
         return ApiResponse.ok(dictionaries.listActiveColleges());
     }
 
+    @GetMapping("/dictionaries/unit-types")
+    @Operation(summary = "获取启用的用工单位类型")
+    public ApiResponse<List<DictionaryItemResponse>> activeUnitTypes() {
+        return ApiResponse.ok(dictionaries.listActiveUnitTypes());
+    }
+
+    @GetMapping("/dictionaries/post-categories")
+    @Operation(summary = "获取启用的岗位类别")
+    public ApiResponse<List<DictionaryItemResponse>> activePostCategories() {
+        return ApiResponse.ok(dictionaries.listActivePostCategories());
+    }
+
+    @GetMapping("/admin/dictionaries/{dictType:post-categories|unit-types}")
+    public ApiResponse<PageResponse<DictionaryItemResponse>> group(@AuthenticationPrincipal SessionPrincipal actor,
+            @PathVariable String dictType, @Valid @ParameterObject @ModelAttribute DictionaryQuery query) {
+        return ApiResponse.ok(dictionaries.listGroup(actor, dictType, query));
+    }
+
+    @PostMapping(path = "/admin/dictionaries/{dictType:post-categories|unit-types}", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<DictionaryItemResponse> createItem(@AuthenticationPrincipal SessionPrincipal actor,
+            @PathVariable String dictType, @Valid @RequestBody CreateDictionaryItem request) {
+        return ApiResponse.ok(dictionaries.createItem(actor, dictType, request));
+    }
+
+    @PatchMapping(path = "/admin/dictionaries/{dictType:post-categories|unit-types}/{itemId}", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ApiResponse<DictionaryItemResponse> updateItem(@AuthenticationPrincipal SessionPrincipal actor,
+            @PathVariable String dictType, @PathVariable String itemId, @Valid @RequestBody UpdateDictionaryItem request) {
+        return ApiResponse.ok(dictionaries.updateItem(actor, dictType, itemId, request));
+    }
+
     @GetMapping("/admin/dictionaries/colleges")
     @Operation(summary = "分页查询学院", description = "需要系统管理员角色和查询基础数据权限")
     public ApiResponse<PageResponse<DictionaryItemResponse>> colleges(@AuthenticationPrincipal SessionPrincipal actor,

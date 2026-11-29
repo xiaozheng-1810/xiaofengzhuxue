@@ -1,0 +1,86 @@
+<script setup lang="ts">
+import { onShow } from '@dcloudio/uni-app'
+import { ApiError, downloadQualificationProof, errorMessage, myQualification,
+  qualificationLabels, signOut, type Qualification } from '@xiaofeng/api'
+import { ref } from 'vue'
+import { NativeActionButton } from '../../components/nativeControls'
+
+const application = ref<Qualification>()
+const loading = ref(true)
+const loggingOut = ref(false)
+const error = ref('')
+
+async function load() {
+  loading.value = true
+  error.value = ''
+  try {
+    application.value = (await myQualification()).data
+  } catch (failure) {
+    if (failure instanceof ApiError && failure.code === 'UNAUTHENTICATED') {
+      uni.reLaunch({ url: '/pages/login/index' })
+      return
+    }
+    error.value = errorMessage(failure)
+  } finally {
+    loading.value = false
+  }
+}
+
+async function download() {
+  if (!application.value) return
+  try {
+    await downloadQualificationProof(application.value.applicationId)
+  } catch (failure) {
+    error.value = errorMessage(failure)
+  }
+}
+
+async function logout() {
+  if (loggingOut.value) return
+  loggingOut.value = true
+  try {
+    await signOut()
+    uni.reLaunch({ url: '/pages/login/index' })
+  } catch (failure) {
+    error.value = errorMessage(failure)
+  } finally {
+    loggingOut.value = false
+  }
+}
+
+onShow(load)
+</script>
+
+<template>
+  <view class="mobile-page">
+    <view class="mobile-header"><h1>资格审核进度</h1></view>
+    <main class="mobile-content">
+      <view class="mobile-card">
+        <p v-if="loading" role="status">正在读取申请</p>
+        <p v-if="error" class="mobile-error" role="alert">{{ error }}</p>
+        <NativeActionButton v-if="error" class="mobile-link" @click="load">重试</NativeActionButton>
+        <template v-if="application">
+          <h2>{{ application.student?.fullName ?? application.employer?.unitName }}</h2>
+          <p class="mobile-status">{{ qualificationLabels[application.status] }}</p>
+          <p v-if="application.reviewReason">{{ application.reviewReason }}</p>
+          <NativeActionButton v-if="application.employer?.hasProof" class="mobile-link" @click="download">下载经营证明</NativeActionButton>
+          <h3>审核历史</h3>
+          <ol class="mobile-history">
+            <li v-for="(event, index) in application.history" :key="index">
+              <strong>{{ qualificationLabels[event.status] }}</strong>
+              <time :datetime="event.at">{{ event.at.slice(0, 16).replace('T', ' ') }}</time>
+              <p v-if="event.reason">{{ event.reason }}</p>
+            </li>
+          </ol>
+          <navigator v-if="application.status === 'RETURNED'" class="mobile-primary"
+            url="/pages/register/index?mode=resubmit" open-type="redirect">补交资料</navigator>
+          <navigator v-if="application.status === 'APPROVED'" class="mobile-primary"
+            :url="application.type === 'STUDENT' ? '/pages/jobs/index' : '/pages/employer-shifts/index'"
+            open-type="redirect">{{ application.type === 'STUDENT' ? '查看岗位' : '查看班次' }}</navigator>
+        </template>
+        <NativeActionButton class="mobile-link" :disabled="loggingOut" @click="logout">退出登录</NativeActionButton>
+        <navigator class="mobile-link" url="/pages/messages/index">查看消息</navigator>
+      </view>
+    </main>
+  </view>
+</template>
