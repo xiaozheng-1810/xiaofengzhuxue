@@ -3,6 +3,7 @@ import { onShow } from '@dcloudio/uni-app'
 import { ApiError, currentUser, errorMessage, signIn, type SessionUser } from '@xiaofeng/api'
 import { reactive, ref } from 'vue'
 import beeIcon from '../../../../shared/brand/bee-app-icon.png'
+import beeAssistant from '../../../../shared/brand/bee-assistant.webp'
 import { NativeActionButton, NativeForm, NativeTextInput } from '../../components/nativeControls'
 
 const form = reactive({ username: '', password: '' })
@@ -52,30 +53,60 @@ onShow(restore)
 </script>
 
 <template>
-  <view class="mobile-page">
-    <view class="mobile-header">
-      <view class="mobile-brand">
+  <view class="mobile-page login-page">
+    <view class="login-hero">
+      <view class="mobile-brand login-brand">
         <img :src="beeIcon" class="mobile-icon" width="34" height="34" alt="">
         <text>小蜂助学</text>
       </view>
-      <h1>手机端登录</h1>
+      <view class="login-hero-content">
+        <view class="login-welcome">
+          <text class="login-eyebrow">校园勤工助学服务</text>
+          <h1>你好，欢迎回来</h1>
+          <p>找到适合你的岗位，记录每一份努力。</p>
+        </view>
+        <img :src="beeAssistant" class="login-mascot" alt="小蜂助手">
+      </view>
     </view>
-    <main class="mobile-content">
-      <NativeForm class="mobile-card" @submit.prevent="login">
+    <main class="mobile-content login-content">
+      <NativeForm class="mobile-card login-card" @submit.prevent="login">
+        <view class="login-card-heading"><h2>登录账号</h2><text>学生 / 用工单位</text></view>
         <view class="mobile-field">
           <text>账号</text>
-          <NativeTextInput v-model="form.username" aria-label="账号" class="mobile-input" maxlength="80" autocomplete="username" />
+          <NativeTextInput v-model="form.username" aria-label="账号" class="mobile-input" maxlength="80" placeholder="请输入账号" autocomplete="username" />
         </view>
         <view class="mobile-field">
           <text>密码</text>
           <NativeTextInput v-model="form.password" aria-label="密码" class="mobile-input" type="password"
-            maxlength="72" autocomplete="current-password" />
+            maxlength="72" placeholder="请输入密码" autocomplete="current-password" />
         </view>
         <p v-if="error" class="mobile-error" role="alert">{{ error }}</p>
         <NativeActionButton class="mobile-primary" type="submit" :disabled="busy">{{ busy ? '正在登录' : '登录' }}</NativeActionButton>
-        <navigator class="mobile-link" url="/pages/register/index">注册账号</navigator>
-        <navigator class="mobile-link" url="/pages/jobs/index">浏览岗位</navigator>
+        <view class="login-links">
+          <navigator class="mobile-link" url="/pages/register/index">注册账号</navigator>
+          <navigator class="mobile-link" url="/pages/jobs/index">先浏览岗位</navigator>
+        </view>
       </NativeForm>
     </main>
   </view>
 </template>
+
+<style scoped>
+.login-page { background: #f3f7f3; }
+.login-hero { padding: calc(26px + env(safe-area-inset-top)) max(24px, calc((100vw - 450px) / 2)) 28px; color: #f7fbf5; background: radial-gradient(ellipse at 78% 75%, #28695c 0%, #174740 70%); }
+.login-brand { font-size: 18px; letter-spacing: .03em; }
+.login-hero-content { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 35px; }
+.login-welcome { min-width: 0; }
+.login-eyebrow { color: #d9e9df; font-size: 13px; }
+.login-welcome h1 { margin: 10px 0; font-size: 25px; line-height: 1.3; }
+.login-welcome p { max-width: 200px; margin: 0; color: #d9e9df; font-size: 14px; line-height: 1.7; }
+.login-mascot { width: clamp(112px, 33vw, 155px); height: auto; flex: none; filter: drop-shadow(0 10px 12px rgb(8 33 29 / 22%)); }
+.login-content { position: relative; }
+.login-card { padding: 24px; border-radius: 18px; box-shadow: 0 14px 36px rgb(23 56 66 / 9%); }
+.login-card-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 22px; }
+.login-card-heading h2 { margin: 0; font-size: 20px; }
+.login-card-heading text { color: #71847f; font-size: 12px; }
+.login-links { display: flex; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.login-links .mobile-link { margin: 0; }
+@media (max-width: 350px) { .login-mascot { width: 105px; } .login-welcome h1 { font-size: 22px; } }
+</style>

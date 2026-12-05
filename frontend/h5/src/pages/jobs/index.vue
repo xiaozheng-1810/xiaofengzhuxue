@@ -4,6 +4,7 @@ import { ApiError, currentUser, errorMessage, type DictionaryItem, type SessionU
 import { applyToShifts, chinaTime, getCategories, getPublicLocations, getPublicPost, getPublicPosts, joinWaitlist, timeLabel,
   type Location, type PublicPost, type Shift, type Subsidy } from '@xiaofeng/api/recruitment'
 import { ref } from 'vue'
+import beeAssistant from '../../../../shared/brand/bee-assistant.webp'
 import StudentNav from '../../components/StudentNav.vue'
 import { NativeActionButton, NativeForm, NativeTextInput } from '../../components/nativeControls'
 
@@ -113,7 +114,10 @@ onShow(begin)
 
 <template>
   <view class="mobile-page">
-    <view class="mobile-header"><h1>{{ selected ? '岗位详情' : '岗位' }}</h1></view>
+    <view class="mobile-header jobs-header">
+      <view><text class="jobs-brand">小蜂助学</text><h1>{{ selected ? '岗位详情' : '发现校园岗位' }}</h1><text v-if="!selected" class="jobs-intro">选择适合你的工作机会</text></view>
+      <img :src="beeAssistant" class="jobs-mascot" alt="小蜂助手">
+    </view>
     <StudentNav v-if="actor?.roles.includes('STUDENT')" />
     <main class="mobile-content">
       <p v-if="error" class="mobile-error" role="alert">{{ error }}</p>
@@ -148,8 +152,11 @@ onShow(begin)
         </view>
       </template>
       <template v-else>
-        <NativeForm class="mobile-card mobile-stack" @submit.prevent="page = 1; load()">
+        <NativeForm class="mobile-card mobile-stack jobs-search" @submit.prevent="page = 1; load()">
+          <h2>寻找岗位</h2>
           <view class="mobile-field"><text>岗位关键词</text><NativeTextInput v-model="keyword" aria-label="岗位关键词" class="mobile-input" maxlength="160" /></view>
+          <details class="jobs-filters">
+          <summary>筛选类别、地点和时间</summary>
           <view class="mobile-field"><text>岗位类别</text><select v-model="category" aria-label="岗位类别" class="mobile-input">
             <option value="">全部类别</option><option v-for="item in categories" :key="item.itemId" :value="item.itemId">{{ item.name }}</option>
           </select></view>
@@ -162,9 +169,10 @@ onShow(begin)
           <view class="mobile-field"><text>结束日期与时间（北京时间）</text>
             <NativeTextInput v-model="to" type="datetime-local" aria-label="结束日期与时间" class="mobile-input" />
           </view>
+          </details>
           <NativeActionButton class="mobile-primary" type="submit">查询岗位</NativeActionButton>
         </NativeForm>
-        <view v-for="item in items" :key="item.postId" class="mobile-card mobile-stack">
+        <view v-for="item in items" :key="item.postId" class="mobile-card mobile-stack job-card">
           <h2>{{ item.title }}</h2>
           <p>{{ item.unitName }} · {{ item.location.name }}</p>
           <p>{{ item.hourlyRate }} 元/小时</p>
@@ -179,3 +187,18 @@ onShow(begin)
     </main>
   </view>
 </template>
+
+<style scoped>
+.jobs-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.jobs-brand { font-size: 13px; color: #d9e9df; font-weight: 600; }
+.jobs-header h1 { margin-top: 7px; }
+.jobs-intro { display: block; margin-top: 7px; color: #d9e9df; font-size: 13px; }
+.jobs-mascot { width: 84px; height: 84px; object-fit: contain; flex: none; }
+.jobs-search h2 { margin-bottom: 16px; }
+.jobs-filters { margin: 0 0 16px; }
+.jobs-filters summary { padding: 8px 0; color: #12655f; font-size: 14px; cursor: pointer; }
+.jobs-filters[open] summary { margin-bottom: 12px; }
+.job-card h2 { margin-bottom: 8px; }
+.job-card p { color: #546b67; }
+.job-card p:nth-of-type(2) { color: #12655f; font-weight: 700; }
+</style>
