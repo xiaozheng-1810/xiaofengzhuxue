@@ -3,7 +3,7 @@ import { listMessages, markMessageRead, type Message } from '@xiaofeng/api'
 import { timeLabel } from '@xiaofeng/api/recruitment'
 import { ElAlert, ElButton, ElPagination, ElTable, ElTableColumn, ElTag, vLoading } from 'element-plus'
 import { onMounted, ref } from 'vue'
-import { useRouter, type RouteLocationRaw } from 'vue-router'
+import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 import { useRequestFeedback } from '../useRequestFeedback'
 
 const router = useRouter()
@@ -11,7 +11,7 @@ const { report } = useRequestFeedback()
 const rows = ref<Message[]>([])
 const page = ref(1)
 const total = ref(0)
-const unread = ref(false)
+const unread = ref(useRoute().query.unread === 'true')
 const busy = ref(false)
 const active = ref('')
 const error = ref('')

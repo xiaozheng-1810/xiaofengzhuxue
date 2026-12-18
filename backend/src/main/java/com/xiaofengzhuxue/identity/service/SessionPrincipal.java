@@ -12,7 +12,7 @@ import java.util.stream.Collectors;
 
 public record SessionPrincipal(long accountId, long sessionVersion, String displayName, List<String> roles,
                                List<PermissionGrant> grants, String qualificationStatus, Long unitId,
-                               Instant expiresAt) {
+                               Long studentId, Instant expiresAt) {
     public void requireAdminPermission(String permission) {
         requirePermission("ADMIN", permission, "CAMPUS");
     }

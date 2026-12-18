@@ -1,4 +1,4 @@
-package com.xiaofengzhuxue.settlement.service;
+package com.xiaofengzhuxue.common.web;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -7,10 +7,10 @@ import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
-final class SettlementWorkbook {
-    private SettlementWorkbook() {}
+public final class XlsxWorkbook {
+    private XlsxWorkbook() {}
 
-    static byte[] build(List<List<String>> rows) {
+    public static byte[] build(String sheetName, List<List<String>> rows) {
         var sheet = new StringBuilder("""
                 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
                 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>
@@ -44,9 +44,9 @@ final class SettlementWorkbook {
             entry(file, "xl/workbook.xml", """
                     <?xml version="1.0" encoding="UTF-8"?>
                     <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-                    <sheets><sheet name="定稿清单" sheetId="1" r:id="rId1"/></sheets>
+                    <sheets><sheet name="%s" sheetId="1" r:id="rId1"/></sheets>
                     </workbook>
-                    """);
+                    """.formatted(xml(sheetName).replace("\"", "&quot;")));
             entry(file, "xl/_rels/workbook.xml.rels", """
                     <?xml version="1.0" encoding="UTF-8"?>
                     <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
@@ -55,7 +55,7 @@ final class SettlementWorkbook {
                     """);
             entry(file, "xl/worksheets/sheet1.xml", sheet.toString());
         } catch (IOException failure) {
-            throw new IllegalStateException("无法生成定稿清单", failure);
+            throw new IllegalStateException("无法生成 XLSX", failure);
         }
         return bytes.toByteArray();
     }

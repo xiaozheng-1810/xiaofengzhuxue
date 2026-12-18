@@ -228,7 +228,7 @@ export function getPostReview(id: string) { return request<PostReview>('/post-re
 export function decidePost(id: string, input: { decision: 'APPROVE' | 'RETURN'; reason?: string; hardshipPriority?: boolean }) {
   return request<PostReview>('/post-reviews/' + encodeURIComponent(id) + '/decision', { method: 'POST', json: input })
 }
-export function getPublicPosts(filters: { page?: number; keyword?: string; categoryId?: string; locationId?: string; from?: string; to?: string } = {}) {
+export function getPublicPosts(filters: { page?: number; postNo?: string; keyword?: string; categoryId?: string; locationId?: string; from?: string; to?: string } = {}) {
   return request<Page<PublicPost>>(queryPath('/posts', filters))
 }
 export function getPublicLocations() { return request<Location[]>('/posts/locations') }

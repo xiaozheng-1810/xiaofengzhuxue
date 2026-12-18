@@ -89,6 +89,40 @@ export function finalizeStatements(month:string,targets:Target[]) {
 export function downloadSettlement(month:string,unitId?:string) {
   return downloadResource(queryPath('/settlements/'+part(month)+'/export',{unitId}),'定稿清单-'+month+'.xlsx')
 }
+
+export type ReportType = 'student-work-hours' | 'unit-employment' | 'remuneration'
+export interface ReportFilters { month: string; unitId: string; postId: string; studentId: string }
+export interface ReportTotals {
+  hiredCount: number
+  verifiedMinutes: number
+  payableMinutes: number
+  wages: string
+  subsidyAmount: string
+  amount: string
+}
+export interface ReportRow extends Partial<ReportTotals> {
+  unitId: string
+  unitName: string
+  postId: string
+  postTitle: string
+  studentId?: string
+  studentName?: string
+  shiftId?: string
+  startAt?: string
+  endAt?: string
+}
+export interface Report { month: string; summary: ReportTotals; rows: Page<ReportRow> }
+export const reportLabels: Record<ReportType, string> = {
+  'student-work-hours': '学生工时台账',
+  'unit-employment': '单位用工统计',
+  remuneration: '酬金支出报表',
+}
+export function getReport(type: ReportType, filters: ReportFilters, page: number) {
+  return request<Report>(queryPath('/reports/' + type, { ...filters, page }))
+}
+export function downloadReport(type: ReportType, filters: ReportFilters) {
+  return downloadResource(queryPath('/reports/' + type + '/export', { ...filters }), reportLabels[type] + '.xlsx')
+}
 export function getAppeals(filters:{month?:string;status?:string;statementId?:string;page?:number} = {}) {
   return request<Page<Appeal>>(queryPath('/appeals',filters))
 }

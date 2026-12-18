@@ -42,7 +42,8 @@ public class WebConfiguration {
             "/api/dictionaries/post-categories", "/api/dictionaries/unit-types", "/api/posts", "/api/posts/{postId}", "/api/posts/locations");
     private static final Set<String> ANONYMOUS_POST = Set.of("/api/auth/login",
             "/api/auth/registrations/student", "/api/auth/registrations/employer");
-    private static final Set<String> MULTIPART = Set.of("/api/auth/registrations/employer", "/api/me/qualification/resubmit");
+    private static final Set<String> MULTIPART = Set.of("/api/auth/registrations/employer",
+            "/api/me/qualification/resubmit", "/api/admin/kb/documents");
     private static final Map<String, Set<String>> QUERY_FIELDS = Map.ofEntries(
             Map.entry("/api/posts", Set.of("keyword", "postNo", "categoryId", "locationId", "from", "to")),
             Map.entry("/api/employer/posts", Set.of("status", "keyword")),
@@ -110,7 +111,7 @@ public class WebConfiguration {
                 if (session || write) errors.add("403");
                 if (path.contains("{")) errors.add("404");
                 if (write && !path.equals("/api/auth/login") && !path.equals("/api/auth/logout")) errors.add("409");
-                if (MULTIPART.contains(path)) errors.add("413");
+                if (method == HttpMethod.POST && MULTIPART.contains(path)) errors.add("413");
                 if (operation.getRequestBody() != null) errors.add("415");
                 document(operation, path, session, write, errors);
                 if (path.endsWith("/proof")) {

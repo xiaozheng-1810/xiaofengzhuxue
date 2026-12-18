@@ -4,6 +4,9 @@ import com.xiaofengzhuxue.audit.service.OperationAudit;
 import com.xiaofengzhuxue.common.api.ApiException;
 import com.xiaofengzhuxue.identity.dto.LoginRequest;
 import com.xiaofengzhuxue.identity.entity.AccountCredentials;
+import com.xiaofengzhuxue.identity.entity.PermissionGrant;
+import java.util.ArrayList;
+import java.util.TreeMap;
 import com.xiaofengzhuxue.identity.mapper.AccountMapper;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -14,7 +17,6 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class AccountService {
@@ -43,27 +45,30 @@ public class AccountService {
             audit.failure(null, "LOGIN", "ACCOUNT", null, error);
             throw error;
         }
-        SessionPrincipal actor = principal(account, clock.instant().plus(SESSION_LIFETIME));
+        SessionPrincipal actor = current(account.id(), account.sessionVersion(), clock.instant().plus(SESSION_LIFETIME));
+        if (actor == null) throw ApiException.unauthenticated();
         audit.success(actor, "LOGIN", "ACCOUNT", actor.accountId());
         return actor;
     }
 
-    @Transactional(readOnly = true)
     public SessionPrincipal current(long accountId, long sessionVersion, Instant expiresAt) {
         if (!clock.instant().isBefore(expiresAt)) {
             return null;
         }
-        AccountCredentials account = mapper.findById(accountId);
-        if (account == null || !account.active() || account.sessionVersion() != sessionVersion) {
-            return null;
+        var rows = mapper.access(accountId, sessionVersion);
+        if (rows.isEmpty()) return null;
+        var account = rows.getFirst();
+        var roles = new TreeMap<Long,String>();
+        var grants = new ArrayList<PermissionGrant>();
+        for (var row : rows) {
+            if (row.roleId() != null) roles.put(row.roleId(), row.roleCode());
+            if (row.permissionCode() != null) {
+                grants.add(new PermissionGrant(row.roleCode(), row.permissionCode(), row.name(),
+                        row.kind(), row.menuRoute(), row.dataScope()));
+            }
         }
-        return principal(account, expiresAt);
-    }
-
-    private SessionPrincipal principal(AccountCredentials account, Instant expiresAt) {
-        return new SessionPrincipal(account.id(), account.sessionVersion(), account.displayName(),
-                mapper.roles(account.id()), mapper.permissions(account.id()),
-                account.qualificationStatus(), account.unitId(), expiresAt);
+        return new SessionPrincipal(accountId, sessionVersion, account.displayName(), java.util.List.copyOf(roles.values()),
+                grants, account.qualificationStatus(), account.unitId(), account.studentId(), expiresAt);
     }
 
     public static String normalize(String username) {

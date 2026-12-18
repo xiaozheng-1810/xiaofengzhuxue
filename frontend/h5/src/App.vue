@@ -21,6 +21,7 @@ page {
 .mobile-brand { display: flex; align-items: center; gap: 9px; font-weight: 700; }
 .mobile-icon { display: block; flex: none; width: 34px; height: 34px; border-radius: 9px; }
 .mobile-content { max-width: 490px; margin: auto; padding: 20px 16px calc(28px + env(safe-area-inset-bottom)); }
+.student-nav ~ .mobile-content { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
 .mobile-card { display: block; padding: 20px; border: 1px solid #e1eae4; border-radius: 16px; background: #fff; box-shadow: 0 5px 20px rgb(23 56 66 / 4%); }
 .mobile-card h2 { margin: 0 0 12px; font-size: 19px; }
 .mobile-card h3 { font-size: 16px; }

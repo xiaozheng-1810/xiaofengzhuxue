@@ -4,10 +4,12 @@ import { downloadQualificationProof, listQualifications, qualificationDetail, qu
 import { ElAlert, ElButton, ElDescriptions, ElDescriptionsItem, ElDialog, ElInput, ElMessageBox, ElOption,
   ElPagination, ElSelect, ElTable, ElTableColumn, ElTag, ElTimeline, ElTimelineItem, vLoading } from 'element-plus'
 import { onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { useRequestFeedback } from '../useRequestFeedback'
 
 const { report } = useRequestFeedback()
-const type = ref<QualificationType>()
+const requestedType = useRoute().query.type
+const type = ref<QualificationType | undefined>(requestedType === 'STUDENT' || requestedType === 'EMPLOYER' ? requestedType : undefined)
 const status = ref<QualificationStatus>('PENDING')
 const page = ref(1)
 const total = ref(0)

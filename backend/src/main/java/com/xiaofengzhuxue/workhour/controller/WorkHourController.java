@@ -33,6 +33,12 @@ public class WorkHourController {
         return ApiResponse.ok(work.list(actor, query, "STUDENT"));
     }
 
+    @GetMapping("/me/work-hours/confirmed-summary")
+    public ApiResponse<WorkDto.ConfirmedSummary> confirmedSummary(@AuthenticationPrincipal SessionPrincipal actor,
+            @RequestParam(required = false) String month) {
+        return ApiResponse.ok(work.confirmedSummary(actor, month));
+    }
+
     @GetMapping("/employer/work-hours")
     public ApiResponse<PageResponse<WorkDto.WorkHours>> unitWork(@AuthenticationPrincipal SessionPrincipal actor,
             @Valid @ParameterObject @ModelAttribute WorkQuery query) {

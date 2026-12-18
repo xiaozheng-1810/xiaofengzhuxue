@@ -11,6 +11,21 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface RecruitmentMapper {
+    record PublicPostRow(long id, String postNo, String title, long categoryId, String description,
+                         String requirements, String status, String unitName, long locationId, String name,
+                         String address, BigDecimal hourlyRate, BigDecimal subsidyAmount, String subsidyRule,
+                         Integer subsidyMinMinutes, boolean hardshipPriority) {}
+
+    String PUBLIC_POST_FROM = """
+            FROM job_post p JOIN employer_unit u ON u.id = p.unit_id
+            JOIN job_terms t ON t.id = p.active_terms_id AND t.post_id = p.id
+            JOIN work_location_version v ON v.id = t.location_version_id
+            """;
+    String PUBLIC_POST_COLUMNS = """
+            SELECT p.id, p.post_no, p.title, p.category_id, p.description, p.requirements, p.status, u.name AS unit_name,
+                   v.location_id, v.name, v.address, t.hourly_rate, t.subsidy_amount, t.subsidy_rule,
+                   t.subsidy_min_minutes, t.is_hardship_priority AS hardship_priority
+            """ + PUBLIC_POST_FROM;
     String POST_COLUMNS = """
             SELECT p.id, p.unit_id, p.post_no, p.title, p.category_id, p.description, p.requirements, p.status,
                    p.active_terms_id, u.name AS unit_name
@@ -50,10 +65,7 @@ public interface RecruitmentMapper {
                   OR p.description LIKE CONCAT('%', #{keyword}, '%') ESCAPE '!')
               </if>
               <if test="categoryId != null">AND p.category_id = #{categoryId}</if>
-              <if test="locationId != null">
-                AND EXISTS (SELECT 1 FROM job_terms t JOIN work_location_version v ON v.id = t.location_version_id
-                            WHERE t.id = p.active_terms_id AND v.location_id = #{locationId})
-              </if>
+              <if test="locationId != null">AND v.location_id = #{locationId}</if>
               AND EXISTS (SELECT 1 FROM job_shift s WHERE
             """ + PUBLIC_SHIFT_CONDITION + ")";
     String SHIFT_FILTER = """
@@ -81,8 +93,8 @@ public interface RecruitmentMapper {
     @Select(POST_COLUMNS + " WHERE p.id = #{id} AND p.unit_id = #{unitId}")
     Post employerPost(@Param("id") long id, @Param("unitId") long unitId);
 
-    @Select(POST_COLUMNS + " WHERE p.id = #{id} AND p.status = 'PUBLISHED'")
-    Post publicPost(@Param("id") long id);
+    @Select(PUBLIC_POST_COLUMNS + " WHERE p.id = #{id} AND p.status = 'PUBLISHED'")
+    PublicPostRow publicPost(@Param("id") long id);
 
     @Select("""
             SELECT CAST(v.location_id AS CHAR) AS location_id,v.name,v.address
@@ -104,15 +116,15 @@ public interface RecruitmentMapper {
     @Select("<script>SELECT COUNT(*) FROM job_post p " + EMPLOYER_POST_FILTER + "</script>")
     long countEmployerPosts(@Param("unitId") long unitId, @Param("status") String status, @Param("keyword") String keyword);
 
-    @Select("<script>" + POST_COLUMNS + PUBLIC_POST_FILTER +
+    @Select("<script>" + PUBLIC_POST_COLUMNS + PUBLIC_POST_FILTER +
             " ORDER BY (SELECT MIN(s.start_at) FROM job_shift s WHERE " + PUBLIC_SHIFT_CONDITION +
             "), p.id LIMIT #{limit} OFFSET #{offset}</script>")
-    List<Post> publicPosts(@Param("keyword") String keyword, @Param("postNo") String postNo,
+    List<PublicPostRow> publicPosts(@Param("keyword") String keyword, @Param("postNo") String postNo,
                            @Param("categoryId") Long categoryId, @Param("locationId") Long locationId,
                            @Param("from") LocalDateTime from, @Param("to") LocalDateTime to,
                            @Param("now") LocalDateTime now, @Param("limit") int limit, @Param("offset") long offset);
 
-    @Select("<script>SELECT COUNT(*) FROM job_post p " + PUBLIC_POST_FILTER + "</script>")
+    @Select("<script>SELECT COUNT(*) " + PUBLIC_POST_FROM + PUBLIC_POST_FILTER + "</script>")
     long countPublicPosts(@Param("keyword") String keyword, @Param("postNo") String postNo,
                           @Param("categoryId") Long categoryId, @Param("locationId") Long locationId,
                           @Param("from") LocalDateTime from, @Param("to") LocalDateTime to, @Param("now") LocalDateTime now);
@@ -226,6 +238,14 @@ public interface RecruitmentMapper {
 
     @Select(SHIFT_COLUMNS + " WHERE s.id = #{id}")
     Shift shiftById(@Param("id") long id);
+
+    @Select("<script>" + SHIFT_COLUMNS + """
+            WHERE p.status = 'PUBLISHED' AND s.post_id IN
+            <foreach collection="postIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+            AND
+            """ + PUBLIC_SHIFT_CONDITION + " ORDER BY s.post_id, s.start_at, s.id</script>")
+    List<Shift> publicShifts(@Param("postIds") List<Long> postIds, @Param("from") LocalDateTime from,
+                             @Param("to") LocalDateTime to, @Param("now") LocalDateTime now);
 
     @Select("<script>" + SHIFT_COLUMNS + " WHERE s.status = 'SCHEDULED' AND s.apply_deadline_at &gt; #{now}"
             + SHIFT_FILTER + " ORDER BY s.start_at, s.id</script>")

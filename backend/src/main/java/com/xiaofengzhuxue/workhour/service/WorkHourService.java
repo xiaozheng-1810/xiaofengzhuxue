@@ -79,6 +79,14 @@ public class WorkHourService {
     }
 
     @Transactional(readOnly = true)
+    public WorkDto.ConfirmedSummary confirmedSummary(SessionPrincipal actor, String month) {
+        long student = access.student(actor, "student.work-hours");
+        LocalDate day = parseMonth(month);
+        if (day == null) day = BusinessTime.month(posts.now()).atDay(1);
+        return new WorkDto.ConfirmedSummary(YearMonth.from(day).toString(), work.confirmedMinutes(student, day));
+    }
+
+    @Transactional(readOnly = true)
     public PageResponse<WorkDto.WorkHours> list(SessionPrincipal actor, WorkQuery query, String role) {
         Scope scope = scope(actor, role);
         Long unit = "CENTER".equals(role) ? optionalId(query.getUnitId()) : scope.unit();

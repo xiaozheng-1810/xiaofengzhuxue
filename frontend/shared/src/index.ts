@@ -55,7 +55,7 @@ export class ApiError extends Error {
 
 let csrfRequest: Promise<CsrfToken> | undefined
 
-function csrf(): Promise<CsrfToken> {
+export function csrf(): Promise<CsrfToken> {
   if (!csrfRequest) {
     csrfRequest = request<CsrfToken>('/auth/csrf').then(({ data }) => data).catch((error: unknown) => {
       csrfRequest = undefined
@@ -94,6 +94,10 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     throw new ApiError(0, 'NETWORK_ERROR', '无法连接服务，请检查网络后重试')
   }
 
+  return readResponse<T>(response)
+}
+
+export async function readResponse<T>(response: Response): Promise<ApiResponse<T>> {
   let body: ApiResponse<T> | undefined
   try {
     body = await response.json() as ApiResponse<T>

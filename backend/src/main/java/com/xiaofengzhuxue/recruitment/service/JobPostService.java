@@ -18,6 +18,7 @@ import com.xiaofengzhuxue.recruitment.entity.RecruitmentRows.Shift;
 import com.xiaofengzhuxue.recruitment.entity.RecruitmentRows.Terms;
 import com.xiaofengzhuxue.recruitment.mapper.LocationMapper;
 import com.xiaofengzhuxue.recruitment.mapper.RecruitmentMapper;
+import com.xiaofengzhuxue.recruitment.mapper.RecruitmentMapper.PublicPostRow;
 import com.xiaofengzhuxue.rules.service.BusinessRulesService;
 import jakarta.validation.Validator;
 import java.math.BigDecimal;
@@ -29,6 +30,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -66,16 +68,17 @@ public class JobPostService {
         String keyword = LocationService.keyword(query.getKeyword());
         String postNo = optionalText(query.getPostNo());
         var now = now();
-        var rows = mapper.publicPosts(keyword, postNo, category, location, from, to, now,
-                        query.getPageSize(), query.offset()).stream()
-                .map(row -> publicView(row, from, to, now)).toList();
+        var posts = mapper.publicPosts(keyword, postNo, category, location, from, to, now,
+                query.getPageSize(), query.offset());
+        var rows = publicViews(posts, from, to, now);
         return new PageResponse<>(rows, query.getPage(), query.getPageSize(),
                 mapper.countPublicPosts(keyword, postNo, category, location, from, to, now));
     }
 
     @Transactional(readOnly = true)
     public RecruitmentDto.PublicPost publicDetail(String id) {
-        return publicView(required(mapper.publicPost(WireValues.id(id))), null, null, now());
+        var post = required(mapper.publicPost(WireValues.id(id)));
+        return publicViews(List.of(post), null, null, now()).getFirst();
     }
 
     @Transactional(readOnly = true)
@@ -279,18 +282,29 @@ public class JobPostService {
     }
 
     public static RecruitmentDto.Subsidy subsidy(Terms terms) {
-        return terms.subsidyRule() == null ? null
-                : new RecruitmentDto.Subsidy(terms.subsidyAmount().toPlainString(), terms.subsidyRule(), terms.subsidyMinMinutes());
+        return subsidy(terms.subsidyAmount(), terms.subsidyRule(), terms.subsidyMinMinutes());
     }
 
-    private RecruitmentDto.PublicPost publicView(Post post, LocalDateTime from, LocalDateTime to, LocalDateTime now) {
-        var terms = required(mapper.terms(post.activeTermsId()));
-        var location = required(locations.version(terms.locationVersionId()));
-        var shifts = mapper.visibleShifts(post.id(), from, to, now, null, null).stream()
+    private static RecruitmentDto.Subsidy subsidy(BigDecimal amount, String rule, Integer minMinutes) {
+        return rule == null ? null : new RecruitmentDto.Subsidy(amount.toPlainString(), rule, minMinutes);
+    }
+
+    private List<RecruitmentDto.PublicPost> publicViews(List<PublicPostRow> posts, LocalDateTime from,
+                                                       LocalDateTime to, LocalDateTime now) {
+        if (posts.isEmpty()) return List.of();
+        var ids = posts.stream().map(PublicPostRow::id).toList();
+        var shifts = mapper.publicShifts(ids, from, to, now).stream().collect(Collectors.groupingBy(Shift::postId));
+        return posts.stream().map(post -> publicView(post, shifts.getOrDefault(post.id(), List.of()), now)).toList();
+    }
+
+    private static RecruitmentDto.PublicPost publicView(PublicPostRow post, List<Shift> rows, LocalDateTime now) {
+        var location = new LocationDto.Location(Long.toString(post.locationId()), post.name(), post.address());
+        var shifts = rows.stream()
                 .map(row -> shiftView(row, post.status(), now)).toList();
         return new RecruitmentDto.PublicPost(Long.toString(post.id()), post.postNo(), post.title(),
                 Long.toString(post.categoryId()), post.description(), post.requirements(), post.unitName(),
-                LocationService.view(location), terms.hourlyRate().toPlainString(), subsidy(terms), terms.hardshipPriority(), shifts);
+                location, post.hourlyRate().toPlainString(),
+                subsidy(post.subsidyAmount(), post.subsidyRule(), post.subsidyMinMinutes()), post.hardshipPriority(), shifts);
     }
 
     private RecruitmentDto.Post employerView(Post post) {

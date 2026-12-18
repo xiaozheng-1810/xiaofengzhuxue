@@ -25,7 +25,10 @@ const route = useRoute()
 const { report } = useRequestFeedback()
 const center = computed(() => session.can('center.work-hours'))
 const role = computed(() => center.value ? 'center' : 'employer')
-const query = ref({ month: businessMonth(), status: '', unitId: '' })
+const requestedStatus = route.query.status
+const overtimeStatus = route.query.overtimeStatus === 'PENDING' ? 'PENDING' : undefined
+const pendingStatus = requestedStatus === 'PENDING_CENTER' || requestedStatus === 'PENDING_UNIT' ? requestedStatus : ''
+const query = ref({ month: typeof route.query.month === 'string' && /^\d{4}-\d{2}$/.test(route.query.month) ? route.query.month : pendingStatus || overtimeStatus ? '' : businessMonth(), status: pendingStatus, unitId: '' })
 const rows = ref<WorkHours[]>([])
 const cases = ref<OvertimeCase[]>([])
 const total = ref(0)
@@ -67,14 +70,14 @@ async function load() {
   error.value = ''
   try {
     const [work, overtime] = await Promise.all([
-      getWork(role.value, { ...query.value, page: page.value }),
-      getOvertime(role.value, { month: query.value.month, unitId: center.value ? query.value.unitId : undefined, page: casePage.value }),
+      overtimeStatus ? undefined : getWork(role.value, { ...query.value, page: page.value }),
+      pendingStatus ? undefined : getOvertime(role.value, { month: query.value.month, status: overtimeStatus, unitId: center.value ? query.value.unitId : undefined, page: casePage.value }),
     ])
     if (version !== sequence) return
-    rows.value = work.data.items
-    total.value = work.data.total
-    cases.value = overtime.data.items
-    caseTotal.value = overtime.data.total
+    rows.value = work?.data.items ?? []
+    total.value = work?.data.total ?? 0
+    cases.value = overtime?.data.items ?? []
+    caseTotal.value = overtime?.data.total ?? 0
     selected.value = []
   } catch (failure) {
     if (version === sequence) error.value = report(failure)
@@ -213,13 +216,13 @@ onMounted(() => {
       <div class="section-actions">
         <label for="work-month">所属月份</label><input id="work-month" v-model="query.month" type="month" class="date-field">
         <ElInput v-if="center" v-model="query.unitId" aria-label="单位 ID" placeholder="单位 ID" class="compact-filter" />
-        <ElSelect v-model="query.status" aria-label="工时状态" placeholder="全部状态" clearable class="compact-filter">
+        <ElSelect v-if="!overtimeStatus" v-model="query.status" aria-label="工时状态" placeholder="全部状态" clearable class="compact-filter">
           <ElOption v-for="(name,value) in workLabels" :key="value" :value="value" :label="name" />
         </ElSelect>
         <ElButton type="primary" @click="filter">查询</ElButton>
         <ElButton v-if="center" :disabled="!selected.length" :loading="saving" @click="batchReview">批量复核</ElButton>
       </div>
-      <ElTable v-loading="loading" :data="rows" row-key="workHoursId" empty-text="暂无工时记录"
+      <ElTable v-if="!overtimeStatus" v-loading="loading" :data="rows" row-key="workHoursId" empty-text="暂无工时记录"
         @selection-change="(value: WorkHours[]) => selected = value">
         <ElTableColumn v-if="center" type="selection" width="42" />
         <ElTableColumn prop="month" label="月份" min-width="100" />
@@ -232,8 +235,9 @@ onMounted(() => {
       </ElTable>
       <ElPagination v-if="total > 20" class="pagination" v-model:current-page="page" :page-size="20" :total="total"
         layout="total, prev, pager, next" @current-change="load" />
-      <h2>{{ center ? '超额裁定结果' : '超额工时裁定' }}</h2>
-      <ElTable :data="cases" empty-text="暂无超额裁定">
+      <template v-if="!pendingStatus">
+      <h2 id="overtime">{{ center ? '超额裁定结果' : '超额工时裁定' }}</h2>
+      <ElTable v-loading="loading" :data="cases" empty-text="暂无超额裁定">
         <ElTableColumn prop="studentId" label="学生 ID" min-width="100" />
         <ElTableColumn prop="unitId" label="单位 ID" min-width="100" />
         <ElTableColumn prop="limitMinutes" label="月上限（分钟）" min-width="130" />
@@ -244,6 +248,7 @@ onMounted(() => {
       </ElTable>
       <ElPagination v-if="caseTotal > 20" class="pagination" v-model:current-page="casePage" :page-size="20" :total="caseTotal"
         layout="total, prev, pager, next" @current-change="load" />
+      </template>
     </div>
 
     <ElDialog v-model="detailOpen" title="工时详情" width="min(760px,92vw)" :close-on-click-modal="!saving">

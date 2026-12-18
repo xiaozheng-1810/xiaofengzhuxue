@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ApiError, errorMessage } from '@xiaofeng/api'
-import { addDispute, addExtraWork, confirmWork, getWork, workDetail, workLabels, type WorkHours } from '@xiaofeng/api/attendance'
+import { addDispute, addExtraWork, confirmWork, getConfirmedWorkSummary, getWork, workDetail, workLabels, type WorkHours } from '@xiaofeng/api/attendance'
 import { chinaTime, timeLabel } from '@xiaofeng/api/recruitment'
 import { reactive, ref } from 'vue'
 import StudentNav from '../../components/StudentNav.vue'
@@ -8,7 +8,10 @@ import { useH5PageQuery } from '../../components/useH5PageQuery'
 import { NativeActionButton, NativeForm, NativeTextInput } from '../../components/nativeControls'
 
 const month = ref('')
+const status = ref<string>()
 const items = ref<WorkHours[]>([])
+const summary = ref<{ month: string; confirmedMinutes: number }>()
+const summaryError = ref('')
 const loading = ref(false)
 const saving = ref(false)
 const error = ref('')
@@ -22,15 +25,24 @@ const form = reactive({startAt:'',endAt:'',reason:''})
 async function load() {
   loading.value = true
   error.value = ''
+  summary.value = undefined
+  summaryError.value = ''
   try {
     if (focused.value) {
       items.value = [(await workDetail(focused.value)).data]
       total.value = 1
       return
     }
-    const { data } = await getWork('me', { month: month.value, page:page.value })
+    const [list, totals] = await Promise.allSettled([
+      getWork('me', { month: month.value, page: page.value, status: status.value }),
+      getConfirmedWorkSummary(month.value),
+    ])
+    if (list.status === 'rejected') throw list.reason
+    const { data } = list.value
     items.value = data.items
     total.value = data.total
+    if (totals.status === 'fulfilled') summary.value = totals.value.data
+    else summaryError.value = errorMessage(totals.reason)
   } catch (failure) {
     if (failure instanceof ApiError && failure.code === 'UNAUTHENTICATED') uni.reLaunch({url:'/pages/login/index'})
     else if (failure instanceof ApiError && failure.code === 'QUALIFICATION_REQUIRED') uni.redirectTo({url:'/pages/qualification/index'})
@@ -73,18 +85,27 @@ function confirm(id: string) {
   } })
 }
 
-useH5PageQuery('/pages/work-hours/index', query => { focused.value = query.workHoursId ?? '' }, load)
+useH5PageQuery('/pages/work-hours/index', query => {
+  if (query.month && /^\d{4}-\d{2}$/.test(query.month)) month.value = query.month
+  focused.value = query.workHoursId ?? ''
+  status.value = query.status === 'PENDING_STUDENT' ? query.status : undefined
+}, load)
 </script>
 
 <template>
   <view class="mobile-page">
-    <view class="mobile-header"><h1>我的工时</h1></view><StudentNav />
+    <view class="mobile-header"><h1>{{ status ? '待确认工时' : '我的工时' }}</h1></view><StudentNav />
     <main class="mobile-content">
       <NativeActionButton v-if="focused" class="mobile-link mobile-stack" @click="focused = ''; load()">查看全部工时</NativeActionButton>
       <NativeForm v-else class="mobile-card mobile-stack" @submit.prevent="page = 1; load()">
         <view class="mobile-field"><text>所属月份</text><NativeTextInput v-model="month" type="month" aria-label="所属月份" class="mobile-input" /></view>
         <NativeActionButton class="mobile-primary" type="submit">查询工时</NativeActionButton>
       </NativeForm>
+      <section v-if="summary" class="mobile-card mobile-stack">
+        <h2>{{ summary.month }} 已确认工时</h2>
+        <p>{{ summary.confirmedMinutes }} 分钟</p>
+      </section>
+      <p v-if="summaryError" class="mobile-error" role="alert">{{ summaryError }}</p>
       <p v-if="error" class="mobile-error" role="alert">{{ error }}</p>
       <p v-if="feedback" role="status">{{ feedback }}</p>
       <p v-if="loading" role="status">正在读取工时</p>

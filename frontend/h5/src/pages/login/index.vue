@@ -14,7 +14,7 @@ function enter(actor: SessionUser) {
   if (actor.roles.some(role => role === 'STUDENT' || role === 'EMPLOYER')) {
     let target = '/pages/qualification/index'
     if (actor.qualificationStatus === 'APPROVED') {
-      target = actor.roles.includes('STUDENT') ? '/pages/jobs/index' : '/pages/employer-shifts/index'
+      target = '/pages/dashboard/index'
     }
     uni.redirectTo({ url: target })
   } else {

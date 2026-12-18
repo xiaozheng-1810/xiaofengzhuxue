@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ApiError, errorMessage } from '@xiaofeng/api'
-import { appealLabels, businessMonth, getAppeal, getAppeals, getSettlements, getStatement, sendAppeal, settlementLabels,
+import { ApiError, currentUser, errorMessage } from '@xiaofeng/api'
+import { appealLabels, businessMonth, getAppeal, getAppeals, getSettlements, getStatement, sendAppeal, settlementLabels, unitReviewAppeal,
   type Appeal, type Publication, type Settlement, type SettlementLine } from '@xiaofeng/api/settlement'
 import { timeLabel } from '@xiaofeng/api/recruitment'
 import { ref } from 'vue'
@@ -8,6 +8,8 @@ import StudentNav from '../../components/StudentNav.vue'
 import { useH5PageQuery } from '../../components/useH5PageQuery'
 import { NativeActionButton, NativeForm, NativeTextInput } from '../../components/nativeControls'
 
+const employer = ref(false)
+const reviewId = ref('')
 const month = ref(businessMonth())
 const items = ref<Settlement[]>([])
 const appeals = ref<Appeal[]>([])
@@ -25,6 +27,22 @@ async function load() {
   busy.value = true
   error.value = ''
   try {
+    if (employer.value) {
+      const actor = (await currentUser()).data
+      if (!actor.roles.includes('EMPLOYER') || !actor.permissions.includes('employer.settlement')) {
+        error.value = '无权核实单位结算申诉'
+        return
+      }
+      if (focused.value?.appealId) {
+        appeals.value = [(await getAppeal(focused.value.appealId)).data]
+        total.value = 1
+      } else {
+        const { data } = await getAppeals({ status: 'PENDING_UNIT', page: page.value })
+        appeals.value = data.items
+        total.value = data.total
+      }
+      return
+    }
     if (focused.value) {
       const id = focused.value.statementId ?? (await getAppeal(focused.value.appealId!)).data.statementId
       const [statement, reports] = await Promise.all([getStatement(id), getAppeals({ statementId: id })])
@@ -70,16 +88,34 @@ async function submit() {
   finally { saving.value = false }
 }
 
+async function review() {
+  if (saving.value || !reviewId.value) return
+  if (!reason.value.trim()) { error.value = '请填写核实意见'; return }
+  saving.value = true
+  try {
+    await unitReviewAppeal(reviewId.value, reason.value.trim())
+    reviewId.value = ''
+    feedback.value = '单位核实意见已提交'
+    await load()
+  } catch (failure) { error.value = errorMessage(failure) }
+  finally { saving.value = false }
+}
+
 useH5PageQuery('/pages/settlements/index', query => {
+  employer.value = query.appealStatus === 'PENDING_UNIT'
+  items.value = []
+  appeals.value = []
+  reviewId.value = ''
   focused.value = query.statementId || query.appealId ? { statementId: query.statementId, appealId: query.appealId } : undefined
 }, load)
 </script>
 
 <template>
   <view class="mobile-page">
-    <view class="mobile-header"><h1>个人结算</h1></view><StudentNav />
+    <view class="mobile-header"><h1>{{ employer ? '单位结算申诉' : '个人结算' }}</h1></view><StudentNav v-if="!employer" />
     <main class="mobile-content">
-      <NativeActionButton v-if="focused" class="mobile-link mobile-stack" @click="focused = undefined; load()">查看全部结算</NativeActionButton>
+      <navigator v-if="employer" class="mobile-link" url="/pages/dashboard/index" open-type="redirect">返回工作台</navigator>
+      <NativeActionButton v-else-if="focused" class="mobile-link mobile-stack" @click="focused = undefined; load()">查看全部结算</NativeActionButton>
       <NativeForm v-else class="mobile-card mobile-stack" @submit.prevent="page = 1; load()">
         <view class="mobile-field"><text>结算月份</text><NativeTextInput v-model="month" type="month" aria-label="结算月份" class="mobile-input" /></view>
         <NativeActionButton class="mobile-primary" type="submit">查询结算</NativeActionButton>
@@ -87,7 +123,8 @@ useH5PageQuery('/pages/settlements/index', query => {
       <p v-if="error" class="mobile-error" role="alert">{{ error }}</p>
       <p v-if="feedback" role="status">{{ feedback }}</p>
       <p v-if="busy" role="status">正在读取结算</p>
-      <p v-else-if="!items.length && !error" role="status">本月暂无已公示的结算</p>
+      <p v-else-if="employer && !appeals.length && !error" role="status">暂无待核实申诉</p>
+      <p v-else-if="!employer && !items.length && !error" role="status">本月暂无已公示的结算</p>
       <view v-for="item in items" :key="item.statementId" class="mobile-card mobile-stack">
         <h2>{{ item.month }} 月结单</h2>
         <p><strong>{{ item.totals.amount }} 元</strong> · 计薪 {{ item.totals.payableMinutes }} 分钟</p>
@@ -110,7 +147,17 @@ useH5PageQuery('/pages/settlements/index', query => {
         <h2>结算申诉</h2>
         <view v-for="appeal in appeals" :key="appeal.appealId" class="mobile-subsection">
           <p class="mobile-status">{{ appealLabels[appeal.status] }}</p>
+          <p v-if="employer">结算明细 {{ appeal.lineId }} · {{ timeLabel(appeal.submittedAt) }}</p>
           <p>{{ appeal.reason }}</p>
+          <p v-if="appeal.unitOpinion">单位核实意见 {{ appeal.unitOpinion }}</p>
+          <template v-if="employer && appeal.status === 'PENDING_UNIT'">
+            <NativeActionButton v-if="reviewId !== appeal.appealId" class="mobile-choice" :disabled="saving"
+              @click="reviewId = appeal.appealId; reason = ''">核实申诉</NativeActionButton>
+            <NativeForm v-else class="mobile-stack" @submit.prevent="review">
+              <view class="mobile-field"><text>核实意见</text><NativeTextInput v-model="reason" aria-label="核实意见" maxlength="1000" class="mobile-input" /></view>
+              <NativeActionButton type="submit" class="mobile-primary" :disabled="saving">提交单位核实意见</NativeActionButton>
+            </NativeForm>
+          </template>
           <p v-if="appeal.decisionReason">裁定 {{ appeal.decisionReason }}</p>
           <p v-if="appeal.adjustment">调整差额 {{ appeal.adjustment.deltaAmount }} 元</p>
         </view>

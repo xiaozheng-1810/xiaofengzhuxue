@@ -11,6 +11,8 @@ const router = useRouter()
 const busy = ref(false)
 const routePermissions: Record<string, string | string[]> = {
   '/dictionaries/colleges': 'dictionary.read',
+  '/policy-documents': 'center.knowledge',
+  '/runtime': 'runtime.manage',
   '/audit-logs': 'audit.read',
   '/qualifications': 'center.qualification',
   '/qualification': 'employer.qualification',
@@ -48,6 +50,7 @@ async function logout() {
         小蜂助学
       </RouterLink>
       <div class="session-controls">
+        <RouterLink v-if="session.actor?.roles.includes('EMPLOYER')" to="/help">帮助中心</RouterLink>
         <RouterLink to="/messages">消息</RouterLink>
         <span>{{ session.actor?.displayName }}</span>
         <ElButton size="small" plain :loading="busy" @click="logout">退出登录</ElButton>
@@ -56,11 +59,13 @@ async function logout() {
     <aside v-if="menus.length" class="sidebar">
       <nav aria-label="业务导航">
         <p>{{ session.actor?.roles.includes('ADMIN') ? '系统管理' : '业务办理' }}</p>
+        <RouterLink v-if="session.dashboardPath()" :to="session.dashboardPath()">工作台</RouterLink>
         <RouterLink v-for="menu in menus" :key="menu.code" :to="menu.path">{{ menu.label }}</RouterLink>
+        <RouterLink v-if="session.can('center.settlement')" to="/reports">业务台账与报表</RouterLink>
       </nav>
     </aside>
     <main class="admin-main">
-      <RouterView />
+      <RouterView :key="$route.fullPath" />
     </main>
   </div>
 </template>

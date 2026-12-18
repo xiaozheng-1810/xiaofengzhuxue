@@ -3,6 +3,7 @@ package com.xiaofengzhuxue.settlement.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiaofengzhuxue.audit.service.OperationAudit;
+import com.xiaofengzhuxue.common.web.XlsxWorkbook;
 import com.xiaofengzhuxue.common.api.ApiException;
 import com.xiaofengzhuxue.common.api.PageResponse;
 import com.xiaofengzhuxue.common.api.WireValues;
@@ -340,7 +341,7 @@ public class SettlementService {
                 }
             }
         }
-        byte[] workbook = SettlementWorkbook.build(rows);
+        byte[] workbook = XlsxWorkbook.build("定稿清单", rows);
         audit.success(actor, "SETTLEMENT_EXPORT", "SETTLEMENT", null);
         return workbook;
     }

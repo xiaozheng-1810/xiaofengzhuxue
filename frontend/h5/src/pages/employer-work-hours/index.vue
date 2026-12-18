@@ -13,6 +13,7 @@ interface MinutesInput { id: string; payable: string; approved: string; basis: s
 const items = ref<WorkHours[]>([])
 const cases = ref<OvertimeCase[]>([])
 const month = ref(businessMonth())
+const todo = ref('')
 const focused = ref('')
 const page = ref(1)
 const total = ref(0)
@@ -46,9 +47,16 @@ async function load() {
     if (focused.value) {
       const { data } = await workDetail(focused.value)
       if (version === sequence) { items.value = [data]; cases.value = []; total.value = 1 }
+    } else if (todo.value === 'OVERTIME') {
+      const { data } = await getOvertime('employer', { month: month.value, status: 'PENDING', page: page.value })
+      if (version === sequence) { items.value = []; cases.value = data.items; total.value = data.total }
+    } else if (todo.value === 'PENDING_UNIT') {
+      const { data } = await getWork('employer', { month: month.value, status: 'PENDING_UNIT', page: page.value })
+      if (version === sequence) { items.value = data.items; cases.value = []; total.value = data.total }
     } else {
       const [work, overtime] = await Promise.all([
-        getWork('employer', { month: month.value, page: page.value }), getOvertime('employer', { month: month.value }),
+        getWork('employer', { month: month.value, page: page.value }),
+        getOvertime('employer', { month: month.value }),
       ])
       if (version === sequence) { items.value = work.data.items; cases.value = overtime.data.items; total.value = work.data.total }
     }
@@ -122,12 +130,16 @@ function saveOvertime() {
   })
 }
 
-useH5PageQuery('/pages/employer-work-hours/index', query => { focused.value = query.workHoursId ?? '' }, load)
+useH5PageQuery('/pages/employer-work-hours/index', query => {
+  focused.value = query.workHoursId ?? ''
+  todo.value = query.status ?? ''
+  month.value = query.month && /^\d{4}-\d{2}$/.test(query.month) ? query.month : todo.value ? '' : businessMonth()
+}, load)
 </script>
 
 <template>
   <view class="mobile-page">
-    <view class="mobile-header"><h1>工时审核</h1></view>
+    <view class="mobile-header"><h1>{{ todo === 'OVERTIME' ? '待裁定超额工时' : todo === 'PENDING_UNIT' ? '待审核工时' : '工时审核' }}</h1></view>
     <main class="mobile-content">
       <navigator class="mobile-link mobile-stack" url="/pages/employer-shifts/index" open-type="redirect">返回用工方班次</navigator>
       <NativeActionButton v-if="focused" class="mobile-link" @click="focused = ''; load()">查看本单位全部工时</NativeActionButton>
@@ -138,7 +150,7 @@ useH5PageQuery('/pages/employer-work-hours/index', query => { focused.value = qu
       <p v-if="busy" role="status">正在读取工时</p>
       <p v-if="error" class="mobile-error" role="alert">{{ error }}</p>
       <p v-if="feedback" role="status">{{ feedback }}</p>
-      <p v-if="!busy && !items.length && !error" role="status">暂无工时记录</p>
+      <p v-if="!busy && !items.length && !cases.length && !error" role="status">{{ todo === 'OVERTIME' ? '暂无待裁定事项' : '暂无工时记录' }}</p>
       <view v-for="item in items" :key="item.workHoursId" class="mobile-card mobile-stack">
         <h2>班次 {{ item.shiftId }} · 学生 {{ item.studentId }}</h2>
         <p class="mobile-status">{{ workLabels[item.status] }}</p>

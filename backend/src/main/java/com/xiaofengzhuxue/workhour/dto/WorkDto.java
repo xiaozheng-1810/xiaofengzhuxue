@@ -7,6 +7,8 @@ import java.time.OffsetDateTime;
 import java.util.List;
 
 public final class WorkDto {
+    public record ConfirmedSummary(String month, long confirmedMinutes) {}
+
     private WorkDto() {}
 
     public record Interval(@NotNull OffsetDateTime startAt, @NotNull OffsetDateTime endAt) {}

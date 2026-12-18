@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onShow } from '@dcloudio/uni-app'
+import { onLoad, onShow } from '@dcloudio/uni-app'
 import { ApiError, currentUser, errorMessage, listMessages, markMessageRead, type Message } from '@xiaofeng/api'
 import { timeLabel } from '@xiaofeng/api/recruitment'
 import { ref } from 'vue'
@@ -37,6 +37,7 @@ function destination(target: NonNullable<Message['target']>) {
   const id = encodeURIComponent(target.id)
   if (target.type === 'QUALIFICATION') return '/pages/qualification/index'
   if (employer.value) {
+    if (target.type === 'APPEAL') return '/pages/settlements/index?appealStatus=PENDING_UNIT&appealId=' + id
     if (target.type === 'WORK_HOURS') return '/pages/employer-work-hours/index?workHoursId=' + id
     return target.shiftId
       ? '/pages/employer-shifts/index?shiftId=' + encodeURIComponent(target.shiftId)
@@ -68,6 +69,7 @@ async function open(row: Message, follow: boolean) {
   finally { working.value = '' }
 }
 
+onLoad(query => { unread.value = query?.unread === 'true' })
 onShow(load)
 </script>
 

@@ -9,6 +9,7 @@ import { useRequestFeedback } from '../useRequestFeedback'
 
 const { report } = useRequestFeedback()
 const route = useRoute()
+const pendingMakeups = route.query.makeupStatus === 'PENDING'
 const shifts = ref<Shift[]>([])
 const shiftId = ref('')
 const rows = ref<Attendance[]>([])
@@ -25,11 +26,18 @@ const notice = ref('')
 let sequence = 0
 
 async function load() {
-  if (!shiftId.value) return
+  if (!shiftId.value && !pendingMakeups) return
   const id = ++sequence
   loading.value = true
   error.value = ''
   try {
+    if (pendingMakeups) {
+      const { data } = await listMakeups({ status: 'PENDING', page: makeupPage.value })
+      if (id !== sequence) return
+      requests.value = data.items
+      makeupTotal.value = data.total
+      return
+    }
     const [attendance, makeup] = await Promise.all([
       shiftAttendance(shiftId.value, { page: page.value, ...filters.value }),
       listMakeups({ shiftId: shiftId.value, page: makeupPage.value }),
@@ -50,6 +58,7 @@ async function load() {
 }
 
 async function prepare() {
+  if (pendingMakeups) return load()
   loading.value = true
   error.value = ''
   try {
@@ -110,12 +119,13 @@ onMounted(prepare)
 
 <template>
   <section aria-labelledby="attendance-title">
-    <div class="page-heading"><h1 id="attendance-title">现场考勤</h1></div>
+    <div class="page-heading"><h1 id="attendance-title">{{ pendingMakeups ? '待核实补卡' : '现场考勤' }}</h1></div>
     <p v-if="notice" class="success-notice" role="status">{{ notice }}</p>
     <div v-if="error" class="error-row">
       <ElAlert :title="error" type="error" :closable="false" /><ElButton @click="shiftId ? load() : prepare()">重试</ElButton>
     </div>
     <div class="content-panel">
+      <template v-if="!pendingMakeups">
       <div class="section-actions">
         <ElSelect v-model="shiftId" aria-label="班次" placeholder="选择班次" class="wide-filter" @change="filter">
           <ElOption v-for="item in shifts" :key="item.shiftId" :value="item.shiftId"
@@ -141,8 +151,9 @@ onMounted(prepare)
       </ElTable>
       <ElPagination v-if="total > 20" class="pagination" v-model:current-page="page" :page-size="20" :total="total"
         layout="total, prev, pager, next" @current-change="load" />
-      <h2>补报申请</h2>
-      <ElTable :data="requests" empty-text="本班暂无补报">
+      </template>
+      <h2 id="makeups">{{ pendingMakeups ? '本单位待核实补报' : '补报申请' }}</h2>
+      <ElTable v-loading="loading" :data="requests" empty-text="暂无补报">
         <ElTableColumn prop="assignmentId" label="排班 ID" min-width="105" />
         <ElTableColumn label="动作" min-width="96"><template #default="{row}">{{ row.action === 'CHECK_IN' ? '补签到' : '补签退' }}</template></ElTableColumn>
         <ElTableColumn label="实际时间" min-width="150"><template #default="{row}">{{ format(row.occurredAt) }}</template></ElTableColumn>

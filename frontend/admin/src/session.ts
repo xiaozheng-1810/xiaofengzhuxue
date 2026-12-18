@@ -43,13 +43,22 @@ export const useSession = defineStore('session', () => {
     return identity.roles.includes(role)
   }
 
+  function dashboardPath() {
+    if (['center.qualification', 'center.recruitment', 'center.work-hours', 'center.settlement'].some(can)) return '/center-dashboard'
+    if (actor.value?.qualificationStatus === 'APPROVED' && can('employer.recruitment')) return '/employer-dashboard'
+    return ''
+  }
+
   function landingPath() {
     if (can('dictionary.read')) return '/dictionaries/colleges'
     if (can('audit.read')) return '/audit-logs'
-    if (can('center.qualification')) return '/qualifications'
+    const dashboard = dashboardPath()
+    if (dashboard) return dashboard
     if (can('employer.qualification')) return '/qualification'
+    if (can('center.knowledge')) return '/policy-documents'
+    if (can('runtime.manage')) return '/runtime'
     return '/access'
   }
 
-  return { actor, restore, login, logout, clear, can, landingPath }
+  return { actor, restore, login, logout, clear, can, dashboardPath, landingPath }
 })

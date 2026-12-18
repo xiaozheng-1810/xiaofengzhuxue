@@ -1,8 +1,10 @@
 {
   "pages": [
     { "path": "pages/login/index", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/dashboard/index", "style": { "navigationStyle": "custom" } },
     { "path": "pages/register/index", "style": { "navigationStyle": "custom" } },
     { "path": "pages/qualification/index", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/help/index", "style": { "navigationStyle": "custom" } },
     { "path": "pages/jobs/index", "style": { "navigationStyle": "custom" } },
     { "path": "pages/my-shifts/index", "style": { "navigationStyle": "custom" } },
     { "path": "pages/attendance/index", "style": { "navigationStyle": "custom" } },

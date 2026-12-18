@@ -11,6 +11,7 @@ export default defineConfig({
       config: () => ({ resolve: { preserveSymlinks: false } }),
     },
   ],
+  resolve: { dedupe: ['vue'] },
   server: {
     port: 5174,
     proxy: {

@@ -31,7 +31,21 @@ services:
       APP_CENTER_USERNAME: ${APP_CENTER_USERNAME:-}
       APP_CENTER_PASSWORD: ${APP_CENTER_PASSWORD:-}
       APP_FILE_DIR: /app/data/files
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_CHAT_ENABLED: ${OLLAMA_CHAT_ENABLED:-false}
+      OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen3.5:4b}
+      OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-qwen3-embedding:0.6b}
+      OLLAMA_EMBEDDING_DIMENSION: ${OLLAMA_EMBEDDING_DIMENSION:-1024}
+      APP_BACKUP_DIR: /app/data/backups
+      APP_RESTORE_DB_URL: ${APP_RESTORE_DB_URL:-}
+      APP_RESTORE_DB_USER: ${APP_RESTORE_DB_USER:-${APP_DB_USER:-xiaofeng}}
+      APP_RESTORE_DB_PASSWORD: ${APP_RESTORE_DB_PASSWORD:-${APP_DB_PASSWORD}}
       APP_COOKIE_SECURE: ${APP_COOKIE_SECURE:-true}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - proof-files:/app/data
     depends_on:

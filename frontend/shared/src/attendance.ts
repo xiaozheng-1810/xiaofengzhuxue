@@ -119,6 +119,11 @@ export function markNoShow(id: string, reason: string) {
 export function getWork(role: 'me' | 'employer' | 'center', filters: {page?:number;pageSize?:number;month?:string;unitId?:string;shiftId?:string;status?:string} = {}) {
   return request<Page<WorkHours>>(queryPath('/'+role+'/work-hours',filters))
 }
+
+export function getConfirmedWorkSummary(month?: string) {
+  const query = month ? '?month=' + encodeURIComponent(month) : ''
+  return request<{ month: string; confirmedMinutes: number }>('/me/work-hours/confirmed-summary' + query)
+}
 export function workDetail(id: string, revisionId?: string) {
   return request<WorkHours>(queryPath('/work-hours/'+part(id),{revisionId}))
 }

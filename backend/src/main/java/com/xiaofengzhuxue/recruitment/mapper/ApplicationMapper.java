@@ -72,6 +72,41 @@ public interface ApplicationMapper {
             """)
     Long lockApprovedStudent(@Param("id") long id);
 
+    // Registration reads the approved terms and capacity without reserving a seat.
+    // STRAIGHT_JOIN preserves the unit, post, shift lock order for these shared reads.
+    @Select("""
+            SELECT s.id FROM employer_unit u
+            STRAIGHT_JOIN job_post p ON p.unit_id=u.id
+            STRAIGHT_JOIN job_shift s ON s.post_id=p.id
+            WHERE u.id=#{unitId} AND u.qualification_status='APPROVED'
+              AND p.id=#{postId} AND s.id=#{shiftId} FOR SHARE
+            """)
+    Long lockRegistrationScope(long unitId, long postId, long shiftId);
+
+    record ApplicationCheck(String postStatus, Long activeTermsId, String shiftStatus,
+                            LocalDateTime startAt, LocalDateTime applyDeadlineAt, boolean alreadyApplied,
+                            boolean isFull, boolean timeConflict) {}
+
+    // Read only after acquiring the post and shift locks, so all checks see the latest committed state.
+    @Select("""
+            SELECT p.status AS post_status, p.active_terms_id, s.status AS shift_status,
+                   s.start_at, s.apply_deadline_at,
+                   EXISTS (SELECT 1 FROM shift_application a WHERE a.shift_id = s.id
+                           AND a.student_id = #{studentId} AND a.open_key = 1) AS already_applied,
+                   (SELECT COUNT(*) FROM shift_assignment a WHERE a.shift_id = s.id
+                           AND a.status = 'ACTIVE') >= s.capacity AS is_full,
+                   EXISTS (SELECT 1 FROM shift_assignment a JOIN job_shift other_shift ON other_shift.id = a.shift_id
+                           WHERE a.student_id = #{studentId} AND a.status = 'ACTIVE'
+                             AND other_shift.start_at < s.end_at AND other_shift.end_at > s.start_at) AS time_conflict
+            FROM job_shift s JOIN job_post p ON p.id = s.post_id
+            WHERE s.id = #{shiftId} AND p.id = #{postId} AND p.unit_id = #{unitId}
+            """)
+    ApplicationCheck checkApplication(@Param("studentId") long studentId, @Param("unitId") long unitId,
+                                      @Param("postId") long postId, @Param("shiftId") long shiftId);
+
+    @Select(APPLICATION + " WHERE a.id = LAST_INSERT_ID() AND a.student_id = #{studentId} AND a.shift_id = #{shiftId}")
+    Application insertedApplication(@Param("studentId") long studentId, @Param("shiftId") long shiftId);
+
     @Select(APPLICATION + " WHERE a.id = #{id} AND p.unit_id = #{unitId}")
     Application employerApplication(@Param("id") long id, @Param("unitId") long unitId);
 
@@ -182,6 +217,32 @@ public interface ApplicationMapper {
 
     @Select(INVITATION + " WHERE i.application_id=#{id} ORDER BY i.id DESC")
     List<Invitation> invitationsForApplication(@Param("id") long applicationId);
+
+    record PendingShift(long applicationId, long shiftId, long postId, long unitId, String postStatus,
+                        String title, long locationId, String name, String address, LocalDateTime startAt,
+                        LocalDateTime endAt, LocalDateTime deadline, int capacity, int occupied, String status) {}
+
+    @Select("""
+            <script>
+            SELECT a.id AS application_id,s.id AS shift_id,p.id AS post_id,p.unit_id,p.status AS post_status,p.title,v.location_id,v.name,v.address,
+                   s.start_at,s.end_at,s.apply_deadline_at,s.capacity,
+                   (SELECT COUNT(*) FROM shift_assignment sa WHERE sa.shift_id=s.id AND sa.status='ACTIVE') AS occupied,s.status
+            FROM shift_application a JOIN job_shift s ON s.id=a.shift_id
+            JOIN job_post p ON p.id=s.post_id
+            JOIN job_terms t ON t.id=p.active_terms_id AND t.post_id=p.id
+            JOIN work_location_version v ON v.id=t.location_version_id
+            WHERE a.student_id=#{studentId} AND a.id IN
+            <foreach collection="ids" item="key" open="(" close=")" separator=",">#{key}</foreach>
+            </script>
+            """)
+    List<PendingShift> pendingShifts(long studentId, List<Long> ids);
+
+    @Select("<script>" + INVITATION + """
+            WHERE a.student_id=#{studentId} AND a.id IN
+            <foreach collection="ids" item="key" open="(" close=")" separator=",">#{key}</foreach>
+            ORDER BY i.id DESC</script>
+            """)
+    List<Invitation> pendingInvitations(long studentId, List<Long> ids);
 
     @Select("<script>" + INVITATION + INVITE_FILTER + " ORDER BY i.invited_at DESC, i.id DESC LIMIT #{limit} OFFSET #{offset}</script>")
     List<Invitation> invitations(@Param("studentId") Long studentId, @Param("unitId") Long unitId,

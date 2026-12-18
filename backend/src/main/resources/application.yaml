@@ -5,6 +5,15 @@ spring:
     url: "${APP_DB_URL:jdbc:mysql://127.0.0.1:3306/xiaofengzhuxue?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true}"
     username: ${APP_DB_USER:xiaofeng}
     password: ${APP_DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: ${APP_DB_POOL_SIZE:24}
+      minimum-idle: 4
+      data-source-properties:
+        cachePrepStmts: true
+        prepStmtCacheSize: 250
+        prepStmtCacheSqlLimit: 4096
+        useLocalSessionState: true
+        rewriteBatchedStatements: true
   jackson:
     deserialization:
       fail-on-unknown-properties: true
@@ -45,6 +54,15 @@ logging:
     level: "%5p [traceId:%X{traceId}]"
 
 app:
+  ai:
+    remote-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
+    remote-model: ${DEEPSEEK_MODEL:deepseek-flash}
+    remote-key: ${DEEPSEEK_API_KEY:}
+    ollama-url: ${OLLAMA_BASE_URL:http://127.0.0.1:11434}
+    local-model: ${OLLAMA_CHAT_MODEL:qwen3.5:4b}
+    local-enabled: ${OLLAMA_CHAT_ENABLED:false}
+    embedding-model: ${OLLAMA_EMBEDDING_MODEL:qwen3-embedding:0.6b}
+    dimension: ${OLLAMA_EMBEDDING_DIMENSION:1024}
   bootstrap:
     username: ${APP_ADMIN_USERNAME:}
     password: ${APP_ADMIN_PASSWORD:}

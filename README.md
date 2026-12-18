@@ -9,9 +9,24 @@
 
 第二轮串联注册与资格审核、招聘排班、扫码考勤、工时核定和月结定稿。学生使用浏览器 H5，用工方可在 H5 和电脑后台办理现场事项与工时审核，资助管理中心使用电脑后台办理审核。配置初始中心账号时，在本地 `.env` 或后端进程环境中填写 `APP_CENTER_USERNAME` 与 `APP_CENTER_PASSWORD`。[第二轮职责范围与验收](开发文档/第二轮验收.md)
 
+## 第三轮开发
+
+学生和用工方从工作台进入帮助中心。中心可管理制度版本、查看问答日志、导出三类业务报表。管理员在「运行维护」中检查问答通道、下载备份或向独立空库恢复。[第三轮计划](开发文档/第三轮开发计划.md) · [验收记录](开发文档/第三轮验收.md)
+
+### 小蜂问答
+
+1. 从运行环境注入 `DEEPSEEK_API_KEY`，默认远程模型为 `deepseek-flash`。在运行 Ollama 的主机执行 `ollama pull qwen3-embedding:0.6b`。两条通道都使用本地文本向量服务，默认维度 1024。Compose 环境通过 `http://host.docker.internal:11434` 访问，直接运行 Java 时默认连接 `http://127.0.0.1:11434`。可通过 `OLLAMA_BASE_URL` 调整。
+2. 需要备用通道时，准备 `ollama pull qwen3.5:4b`，设置 `OLLAMA_CHAT_ENABLED=true` 再启动后端。演示前检查向量模型和对话模型已加载。
+3. 使用中心账号进入「制度资料」，上传[示例原文](开发文档/勤工助学演示制度.md)，编号填 `DEMO-WORK-STUDY`，设置版本和生效日。核对切片后发布，勾选所需通道，重建索引并刷新进度。更换制度时使用同一编号上传新版本，生效后重新构建索引。
+4. 管理员可切换优先通道或关闭问答。学生仍可从帮助中心直接查询已确认工时，所有登录用户可查制度原文。
+
+### 隔离恢复
+
+配置 `APP_RESTORE_DB_URL` 指向名称以 `_restore` 结尾、已创建且无表的独立 MySQL 库。恢复账号须有该库建表、触发器和数据读写权限，可用 `APP_RESTORE_DB_USER`、`APP_RESTORE_DB_PASSWORD` 单独指定。管理员从「运行维护」创建备份，待就绪后填写恢复原因并确认，按任务编号查询结果。文件恢复至备份目录的 `restore-任务编号/files`。Compose 下备份目录位于持久卷中的 `/app/data/backups`。复验时使用新的空库。
+
 ## Docker Compose 启动
 
-将 `.env.example` 复制到本地 `.env`，填写数据库密码、数据库 root 密码和初始管理员账号密码。首次启动时会创建数据库并执行 Flyway V1。初始管理员按登录名创建一次。
+将 `.env.example` 复制到本地 `.env`，填写数据库密码、数据库 root 密码和初始管理员、中心账号密码。首次启动时会创建数据库并执行 Flyway V1 至 V7。初始管理员按登录名创建一次。
 
 ```powershell
 docker compose up -d --build
@@ -40,7 +55,7 @@ HTTPS 默认端口为 8443。MySQL 使用 Compose 命名卷保留数据。排查
 
 使用 JDK 21、Maven、MySQL 8.0、Node.js 24.15 和 pnpm 12.18。预先创建 `xiaofengzhuxue` 数据库并为应用账号授予该库所需权限。在后端终端设置 `APP_DB_PASSWORD`、`APP_ADMIN_USERNAME`、`APP_ADMIN_PASSWORD`，本机 HTTP 开发设置 `APP_COOKIE_SECURE=false`。数据库默认连接 `127.0.0.1:3306`，账号为 `xiaofeng`，可用 `APP_DB_URL` 和 `APP_DB_USER` 覆盖。
 
-Flyway 在一期 V1 上追加 V2 至 V4。使用独立的本地 MySQL 实例时，迁移账号需要该库的 DDL 与触发器权限。开启二进制日志的实例按其运维策略配置触发器创建许可。可用 `APP_FILE_DIR` 指定本机经营证明目录，并为后端进程提供该目录的读写权限。
+Flyway 在一期 V1 上追加 V2 至 V7。使用独立的本地 MySQL 实例时，迁移账号需要该库的 DDL 与触发器权限。开启二进制日志的实例按其运维策略配置触发器创建许可。可用 `APP_FILE_DIR` 指定本机经营证明、制度原文和索引根目录，并为后端进程提供该目录的读写权限。
 
 ```powershell
 mvn -f backend/pom.xml spring-boot:run

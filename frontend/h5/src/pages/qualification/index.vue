@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import StudentNav from '../../components/StudentNav.vue'
 import { onShow } from '@dcloudio/uni-app'
 import { ApiError, downloadQualificationProof, errorMessage, myQualification,
   qualificationLabels, signOut, type Qualification } from '@xiaofeng/api'
@@ -54,6 +55,7 @@ onShow(load)
 <template>
   <view class="mobile-page">
     <view class="mobile-header"><h1>资格审核进度</h1></view>
+    <StudentNav v-if="application?.type === 'STUDENT' && application.status === 'APPROVED'" />
     <main class="mobile-content">
       <view class="mobile-card">
         <p v-if="loading" role="status">正在读取申请</p>
@@ -75,8 +77,13 @@ onShow(load)
           <navigator v-if="application.status === 'RETURNED'" class="mobile-primary"
             url="/pages/register/index?mode=resubmit" open-type="redirect">补交资料</navigator>
           <navigator v-if="application.status === 'APPROVED'" class="mobile-primary"
-            :url="application.type === 'STUDENT' ? '/pages/jobs/index' : '/pages/employer-shifts/index'"
-            open-type="redirect">{{ application.type === 'STUDENT' ? '查看岗位' : '查看班次' }}</navigator>
+            url="/pages/dashboard/index"
+            open-type="redirect">返回工作台</navigator>
+          <template v-if="application.type === 'STUDENT' && application.status === 'APPROVED'">
+            <navigator class="mobile-link" url="/pages/attendance/index">我的考勤</navigator>
+            <navigator class="mobile-link" url="/pages/work-hours/index">我的工时</navigator>
+            <navigator class="mobile-link" url="/pages/settlements/index">个人结算</navigator>
+          </template>
         </template>
         <NativeActionButton class="mobile-link" :disabled="loggingOut" @click="logout">退出登录</NativeActionButton>
         <navigator class="mobile-link" url="/pages/messages/index">查看消息</navigator>

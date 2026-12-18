@@ -10,6 +10,7 @@ import com.xiaofengzhuxue.identity.service.SessionPrincipal;
 import com.xiaofengzhuxue.notice.mapper.NoticeMapper;
 import com.xiaofengzhuxue.recruitment.dto.ApplicationDto;
 import com.xiaofengzhuxue.recruitment.dto.ApplicationQuery;
+import com.xiaofengzhuxue.recruitment.dto.LocationDto;
 import com.xiaofengzhuxue.recruitment.dto.RecruitmentDto;
 import com.xiaofengzhuxue.recruitment.entity.ApplicationRows.*;
 import com.xiaofengzhuxue.recruitment.entity.RecruitmentRows.Post;
@@ -25,6 +26,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
@@ -90,20 +92,21 @@ public class ApplicationService {
                                                 String note, boolean waitlist) {
         lockStudent(studentId);
         long unitId = required(recruitment.unitForPost(postId));
-        var post = posts.lockPost(postId, unitId);
-        var shift = lockShift(post.id(), shiftId);
+        required(mapper.lockRegistrationScope(unitId, postId, shiftId));
+        var check = required(mapper.checkApplication(studentId, unitId, postId, shiftId));
         var now = posts.now();
-        checkRecruiting(post, shift, now);
-        if (!now.isBefore(shift.applyDeadlineAt())) throw deadline("班次报名已截止");
-        if (mapper.openApplication(shiftId, studentId) != null) throw ApiException.duplicate("已有进行中的本班申请");
-        if (waitlist && shift.occupied() < shift.capacity()) throw ApiException.conflict("班次有空位，请直接报名");
-        if (!waitlist && shift.occupied() >= shift.capacity()) throw full();
-        if (mapper.conflicts(studentId, shift.startAt(), shift.endAt(), null) > 0) throw timeConflict();
+        checkRecruiting(check.postStatus(), check.activeTermsId(), check.shiftStatus(), check.startAt(), now);
+        if (!now.isBefore(check.applyDeadlineAt())) throw deadline("班次报名已截止");
+        if (check.alreadyApplied()) throw ApiException.duplicate("已有进行中的本班申请");
+        if (waitlist && !check.isFull()) throw ApiException.conflict("班次有空位，请直接报名");
+        if (!waitlist && check.isFull()) throw full();
+        if (check.timeConflict()) throw timeConflict();
         mapper.createApplication(shiftId, studentId, waitlist ? "WAITLIST" : "REGULAR",
                 waitlist ? "WAITLISTED" : "PENDING", optionalText(note));
-        long applicationId = mapper.lastInsertId();
-        audit.success(actor, waitlist ? "WAITLIST_APPLY" : "APPLICATION_CREATE", "APPLICATION", applicationId);
-        return application(required(mapper.studentApplication(applicationId, studentId)), false, false);
+        // Read the generated ID on this connection before the audit insert changes LAST_INSERT_ID().
+        var created = required(mapper.insertedApplication(studentId, shiftId));
+        audit.success(actor, waitlist ? "WAITLIST_APPLY" : "APPLICATION_CREATE", "APPLICATION", created.id());
+        return application(created, false, false);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -281,8 +284,9 @@ public class ApplicationService {
         validateRange(from, to);
         var now = posts.now();
         String view = query.getView();
-        var items = mapper.myApplications(studentId, view, from, to, now, query.getPageSize(), query.offset())
-                .stream().map(row -> myShift(row, now)).toList();
+        var rows = mapper.myApplications(studentId, view, from, to, now, query.getPageSize(), query.offset());
+        var items = "APPLYING".equals(view) && !rows.isEmpty() ? pendingViews(studentId, rows, now)
+                : rows.stream().map(row -> myShift(row, now)).toList();
         return new PageResponse<>(items, query.getPage(), query.getPageSize(), mapper.countMyApplications(studentId, view, from, to, now));
     }
 
@@ -319,6 +323,23 @@ public class ApplicationService {
                 .map(row -> assignment(row, true)).toList();
         return new Roster(shiftView(shift, post.status(), now),
                 new PageResponse<>(rows, query.getPage(), query.getPageSize(), mapper.countRoster(unit, shift.id(), status)));
+    }
+
+    private List<ApplicationDto.MyShift> pendingViews(long studentId, List<Application> rows, LocalDateTime now) {
+        var ids = rows.stream().map(Application::id).toList();
+        var shifts = mapper.pendingShifts(studentId, ids).stream()
+                .collect(Collectors.toMap(ApplicationMapper.PendingShift::applicationId, Function.identity()));
+        var invites = mapper.pendingInvitations(studentId, ids).stream()
+                .collect(Collectors.groupingBy(Invitation::applicationId));
+        return rows.stream().map(row -> {
+            var item = required(shifts.get(row.id()));
+            var shift = new Shift(item.shiftId(), item.postId(), item.unitId(), item.startAt(), item.endAt(),
+                    item.deadline(), item.capacity(), item.occupied(), item.status(), null);
+            var location = new LocationDto.Location(Long.toString(item.locationId()), item.name(), item.address());
+            var invitations = invites.getOrDefault(row.id(), List.of()).stream().map(i -> invitation(i, now)).toList();
+            return new ApplicationDto.MyShift(item.title(), location, application(row, false, false),
+                    shiftView(shift, item.postStatus(), now), null, invitations, List.of(), List.of());
+        }).toList();
     }
 
     private ApplicationDto.MyShift myShift(Application row, LocalDateTime now) {
@@ -370,9 +391,14 @@ public class ApplicationService {
     }
 
     public static void checkRecruiting(Post post, Shift shift, LocalDateTime now) {
-        if (!"PUBLISHED".equals(post.status()) || post.activeTermsId() == null || !"SCHEDULED".equals(shift.status()))
+        checkRecruiting(post.status(), post.activeTermsId(), shift.status(), shift.startAt(), now);
+    }
+
+    private static void checkRecruiting(String postStatus, Long activeTermsId, String shiftStatus,
+                                        LocalDateTime startAt, LocalDateTime now) {
+        if (!"PUBLISHED".equals(postStatus) || activeTermsId == null || !"SCHEDULED".equals(shiftStatus))
             throw ApiException.conflict("岗位或班次当前不可招聘");
-        if (!now.isBefore(shift.startAt())) throw deadline("班次已开班");
+        if (!now.isBefore(startAt)) throw deadline("班次已开班");
     }
 
     private void change(Application row, String status, long actor, LocalDateTime now, String reason) {
@@ -442,7 +468,8 @@ public class ApplicationService {
         notices.send(row.userId(), event + ":" + row.id(), event, title, body, "APPLICATION", row.id());
     }
 
-    private <T> List<BatchItem<T>> batch(SessionPrincipal actor, String action, List<String> keys, Function<String, T> operation) {
+    private <T> List<BatchItem<T>> batch(SessionPrincipal actor, String action, List<String> keys,
+                                         Function<String, T> operation) {
         var result = new ArrayList<BatchItem<T>>();
         for (String key : keys) {
             try {

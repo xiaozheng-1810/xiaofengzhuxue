@@ -15,6 +15,9 @@ import { useRequestFeedback } from '../useRequestFeedback'
 
 const session = useSession()
 const route = useRoute()
+const requestedAppealStatus = route.query.appealStatus
+const appealStatus = requestedAppealStatus === 'PENDING_UNIT' || requestedAppealStatus === 'PENDING_CENTER'
+  ? requestedAppealStatus : undefined
 const { report } = useRequestFeedback()
 const center = computed(() => session.can('center.settlement'))
 const role = computed(() => center.value ? 'center' : 'employer')
@@ -74,12 +77,12 @@ async function load() {
   error.value = ''
   try {
     const [statements, complaints] = await Promise.all([
-      getSettlements(role.value, { ...filters.value, page: page.value }),
-      getAppeals({month: filters.value.month, page: appealPage.value}),
+      appealStatus ? undefined : getSettlements(role.value, { ...filters.value, page: page.value }),
+      getAppeals({month: appealStatus ? undefined : filters.value.month, status: appealStatus, page: appealPage.value}),
     ])
     if (version !== sequence) return
-    rows.value = statements.data.items
-    total.value = statements.data.total
+    rows.value = statements?.data.items ?? []
+    total.value = statements?.data.total ?? 0
     appeals.value = complaints.data.items
     appealTotal.value = complaints.data.total
     selected.value = []
@@ -238,6 +241,7 @@ onMounted(async () => {
     <p v-if="notice" class="success-notice" role="status">{{ notice }}</p>
     <div v-if="error" class="error-row"><ElAlert :title="error" type="error" :closable="false" /><ElButton @click="load">重试</ElButton></div>
     <div class="content-panel">
+      <template v-if="!appealStatus">
       <div class="section-actions">
         <label for="settlement-month">结算月份</label><input id="settlement-month" v-model="filters.month" type="month" class="date-field">
         <ElSelect v-model="filters.status" aria-label="状态" placeholder="全部状态" clearable class="compact-filter">
@@ -266,8 +270,9 @@ onMounted(async () => {
       </ElTable>
       <ElPagination v-if="total > 20" class="pagination" v-model:current-page="page" :page-size="20" :total="total"
         layout="total, prev, pager, next" @current-change="load" />
-      <h2>结算申诉</h2>
-      <ElTable :data="appeals" empty-text="暂无申诉">
+      </template>
+      <h2 id="appeals">{{ appealStatus ? appealLabels[appealStatus] : '' }}结算申诉</h2>
+      <ElTable v-loading="loading" :data="appeals" empty-text="暂无申诉">
         <ElTableColumn prop="studentId" label="月结单 ID" min-width="112"><template #default="{row}">{{ row.statementId }}</template></ElTableColumn>
         <ElTableColumn prop="reason" label="申诉原因" min-width="208" />
         <ElTableColumn label="提交时间" min-width="157"><template #default="{row}">{{ timeLabel(row.submittedAt) }}</template></ElTableColumn>

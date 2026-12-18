@@ -9,6 +9,26 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface WorkMapper {
+    @Select("""
+            SELECT COALESCE(SUM(
+                CASE WHEN r.status = 'LOCKED' THEN r.payable_minutes
+                     ELSE GREATEST(
+                         COALESCE(CASE r.status
+                             WHEN 'PENDING_UNIT' THEN r.student_confirmed_minutes
+                             WHEN 'PENDING_CENTER' THEN r.unit_audited_minutes
+                         END, 0),
+                         COALESCE((SELECT old.payable_minutes FROM work_hour_revision old
+                             WHERE old.work_hour_id = w.id AND old.status = 'LOCKED'
+                             ORDER BY old.revision_no DESC LIMIT 1), 0))
+                END), 0)
+            FROM work_hour w
+            JOIN work_hour_revision r ON r.work_hour_id = w.id
+                AND r.revision_no = (SELECT MAX(latest.revision_no) FROM work_hour_revision latest
+                                     WHERE latest.work_hour_id = w.id)
+            WHERE w.student_id = #{student} AND w.work_month = #{month}
+            """)
+    long confirmedMinutes(@Param("student") long student, @Param("month") LocalDate month);
+
     String COLUMNS = """
             SELECT w.id,r.id AS revision_id,r.revision_no,w.assignment_id,a.shift_id,w.student_id,
                    st.user_id,w.unit_id,w.work_month,r.status,s.start_at,s.end_at,r.verified_in_at,r.verified_out_at,

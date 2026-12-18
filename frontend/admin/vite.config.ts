@@ -4,6 +4,7 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   base: '/admin/',
   plugins: [vue()],
+  resolve: { dedupe: ['vue'] },
   server: {
     port: 5173,
     proxy: {

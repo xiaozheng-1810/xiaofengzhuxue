@@ -24,7 +24,9 @@ public class ApiErrors {
 
     @ExceptionHandler(ApiException.class)
     ResponseEntity<ApiResponse<Object>> handle(ApiException exception) {
-        return ResponseEntity.status(exception.status()).body(ApiResponse.error(exception));
+        // A chat or download request can fail before any stream bytes have been sent.
+        return ResponseEntity.status(exception.status()).contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .body(ApiResponse.error(exception));
     }
 
     @ExceptionHandler(BindException.class)

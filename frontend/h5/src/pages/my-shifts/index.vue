@@ -2,6 +2,8 @@
 import { ApiError, errorMessage } from '@xiaofeng/api'
 import { getMyShift, getMyShifts, respondInvitation, respondShiftChange, submitLeave, timeLabel, withdrawApplication,
   type MyShift } from '@xiaofeng/api/recruitment'
+import { getPendingChanges, getPendingInvitations, todoLabels } from '@xiaofeng/api/dashboard'
+import type { Invitation, ShiftChange } from '@xiaofeng/api/recruitment'
 import { ref } from 'vue'
 import StudentNav from '../../components/StudentNav.vue'
 import { useH5PageQuery } from '../../components/useH5PageQuery'
@@ -18,6 +20,9 @@ const statusNames: Record<string, string> = {
 }
 const current = ref<View>('ASSIGNED')
 const items = ref<MyShift[]>([])
+const todo = ref<'WAITLIST_INVITATION' | 'SHIFT_CHANGE'>()
+const invitations = ref<Invitation[]>([])
+const changes = ref<ShiftChange[]>([])
 const page = ref(1)
 const total = ref(0)
 const busy = ref(false)
@@ -34,6 +39,19 @@ async function load() {
   error.value = ''
   busy.value = true
   try {
+    items.value = []
+    invitations.value = []
+    changes.value = []
+    if (todo.value === 'WAITLIST_INVITATION') {
+      const { data } = await getPendingInvitations(page.value)
+      if (query === sequence) { invitations.value = data.items; total.value = data.total }
+      return
+    }
+    if (todo.value === 'SHIFT_CHANGE') {
+      const { data } = await getPendingChanges(page.value)
+      if (query === sequence) { changes.value = data.items; total.value = data.total }
+      return
+    }
     if (focused.value) {
       const { data } = await getMyShift(focused.value.shiftId, focused.value.applicationId)
       if (query === sequence) { items.value = [data]; total.value = 1 }
@@ -76,6 +94,8 @@ function canLeave(item: MyShift) {
 
 useH5PageQuery('/pages/my-shifts/index', query => {
   focused.value = query.shiftId ? { shiftId: query.shiftId, applicationId: query.applicationId } : undefined
+  todo.value = query.todo === 'WAITLIST_INVITATION' || query.todo === 'SHIFT_CHANGE' ? query.todo : undefined
+  if (todo.value === 'WAITLIST_INVITATION') current.value = 'APPLYING'
 }, load)
 </script>
 
@@ -83,7 +103,8 @@ useH5PageQuery('/pages/my-shifts/index', query => {
   <view class="mobile-page">
     <view class="mobile-header"><h1>我的班次</h1></view><StudentNav />
     <main class="mobile-content">
-      <NativeActionButton v-if="focused" class="mobile-link mobile-stack" @click="focused = undefined; load()">查看全部班次</NativeActionButton>
+      <h2 v-if="todo">{{ todoLabels[todo] }}</h2>
+      <NativeActionButton v-if="focused || todo" class="mobile-link mobile-stack" @click="focused = undefined; todo = undefined; page = 1; load()">查看全部班次</NativeActionButton>
       <view v-else class="mobile-actions mobile-stack">
         <NativeActionButton v-for="item in tabs" :key="item.value" class="mobile-choice"
           :class="{chosen:current === item.value}" :aria-pressed="current === item.value"
@@ -92,7 +113,23 @@ useH5PageQuery('/pages/my-shifts/index', query => {
       <p v-if="error" class="mobile-error" role="alert">{{ error }}</p>
       <p v-if="message" role="status">{{ message }}</p>
       <p v-if="busy" role="status">正在读取班次</p>
-      <p v-else-if="!error && !items.length" role="status">当前没有此类班次</p>
+      <p v-else-if="!error && !items.length && !invitations.length && !changes.length" role="status">当前没有此类班次</p>
+      <view v-for="invite in invitations" :key="invite.invitationId" class="mobile-card mobile-stack">
+        <h2>班次 {{ invite.shiftId }} · 补位邀请</h2>
+        <p>答复截止 {{ timeLabel(invite.expiresAt) }}</p>
+        <navigator class="mobile-primary" :url="'/pages/my-shifts/index?shiftId=' + invite.shiftId + '&applicationId=' + invite.applicationId">查看班次并答复</navigator>
+      </view>
+      <view v-for="change in changes" :key="change.requestId" class="mobile-card mobile-stack">
+        <h2>调班请求</h2>
+        <p>原班 {{ timeLabel(change.fromShift.startAt) }} 至 {{ timeLabel(change.fromShift.endAt) }}</p>
+        <p>目标 {{ timeLabel(change.toShift.startAt) }} 至 {{ timeLabel(change.toShift.endAt) }}</p>
+        <p v-if="change.reason">{{ change.reason }}</p>
+        <p>答复截止 {{ timeLabel(change.expiresAt) }}</p>
+        <view class="mobile-actions">
+          <NativeActionButton class="mobile-choice" :disabled="sending" @click="run(async () => { await respondShiftChange(change.requestId,'ACCEPT'); return '调班已确认' })">接受调班</NativeActionButton>
+          <NativeActionButton class="mobile-choice" :disabled="sending" @click="run(async () => { await respondShiftChange(change.requestId,'DECLINE'); return '已拒绝调班' })">保留原班</NativeActionButton>
+        </view>
+      </view>
       <view v-for="item in items" :key="item.application.applicationId" class="mobile-card mobile-stack">
         <h2>{{ item.postTitle }}</h2>
         <p>{{ timeLabel(item.shift.startAt) }} 至 {{ timeLabel(item.shift.endAt) }}</p>

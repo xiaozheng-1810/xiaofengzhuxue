@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onShow } from '@dcloudio/uni-app'
+import { onLoad, onShow } from '@dcloudio/uni-app'
 import { ApiError, currentUser, errorMessage, type DictionaryItem, type SessionUser } from '@xiaofeng/api'
 import { applyToShifts, chinaTime, getCategories, getPublicLocations, getPublicPost, getPublicPosts, joinWaitlist, timeLabel,
   type Location, type PublicPost, type Shift, type Subsidy } from '@xiaofeng/api/recruitment'
@@ -109,7 +109,12 @@ async function waitlist(item: Shift) {
   finally { sending.value = false }
 }
 
-onShow(begin)
+let openId = ''
+onLoad(query => { openId = query?.postId ?? '' })
+onShow(async () => {
+  await begin()
+  if (openId) { await open(openId); openId = '' }
+})
 </script>
 
 <template>
