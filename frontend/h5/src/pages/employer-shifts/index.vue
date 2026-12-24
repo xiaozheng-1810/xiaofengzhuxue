@@ -248,10 +248,17 @@ useH5PageQuery('/pages/employer-shifts/index', query => {
         </view>
         <view v-if="action" class="mobile-card mobile-stack">
           <h2>{{ action.type === 'cancel' ? '整班取消' : action.type === 'move' ? '发起调班' : action.type === 'noShow' ? '确认未到岗' : '驳回补报' }}</h2>
-          <view v-if="action.type === 'move'" class="mobile-field"><text>目标班次</text><select v-model="destination" aria-label="目标班次" class="mobile-input">
+          <view v-if="action.type === 'move'" class="mobile-field"><text>目标班次</text>
+          <!-- #ifdef H5 -->
+          <select v-model="destination" aria-label="目标班次" class="mobile-input">
             <option value="" disabled>请选择</option>
             <option v-for="item in shifts.filter(row => row.status === 'OPEN' && row.shiftId !== selected?.shiftId)" :key="item.shiftId" :value="item.shiftId">{{ timeLabel(item.startAt) }} · 空缺 {{ item.remainingSeats }}</option>
-          </select></view>
+          </select>
+          <!-- #endif -->
+          <!-- #ifdef MP-WEIXIN -->
+          <picker :range="shifts.filter(row => row.status === 'OPEN' && row.shiftId !== selected?.shiftId).map(item => timeLabel(item.startAt) + ' · 空缺 ' + item.remainingSeats)" @change="destination = shifts.filter(row => row.status === 'OPEN' && row.shiftId !== selected?.shiftId)[Number($event.detail.value)]?.shiftId || ''"><view class="mobile-input">{{ shifts.find(item => item.shiftId === destination) ? timeLabel(shifts.find(item => item.shiftId === destination)!.startAt) : '请选择' }}</view></picker>
+          <!-- #endif -->
+          </view>
           <view class="mobile-field"><text>办理原因</text><NativeTextInput v-model="reason" aria-label="办理原因" class="mobile-input" maxlength="1000" /></view>
           <NativeActionButton class="mobile-primary" :disabled="saving" @click="submitReason">提交</NativeActionButton>
           <NativeActionButton class="mobile-link" @click="action = undefined">返回</NativeActionButton>

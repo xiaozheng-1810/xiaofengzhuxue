@@ -156,11 +156,11 @@ const employerShifts = '/employer/shifts'
 const locations = '/admin/dictionaries/locations'
 
 export function queryPath(path: string, filters: Record<string, string | number | boolean | undefined> = {}) {
-  const query = new URLSearchParams()
+  const query: string[] = []
   for (const [field, value] of Object.entries(filters)) {
-    if (value !== undefined && value !== '') query.set(field, String(value))
+    if (value !== undefined && value !== '') query.push(encodeURIComponent(field) + '=' + encodeURIComponent(String(value)))
   }
-  const encoded = query.toString()
+  const encoded = query.join('&')
   return encoded ? path + '?' + encoded : path
 }
 

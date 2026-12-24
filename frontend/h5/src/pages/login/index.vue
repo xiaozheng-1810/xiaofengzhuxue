@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onShow } from '@dcloudio/uni-app'
-import { ApiError, currentUser, errorMessage, signIn, type SessionUser } from '@xiaofeng/api'
+import { ApiError, currentUser, errorMessage, isDemoMode, signIn, type SessionUser } from '@xiaofeng/api'
 import { reactive, ref } from 'vue'
 import beeIcon from '../../../../shared/brand/bee-app-icon.png'
 import beeAssistant from '../../../../shared/brand/bee-assistant.webp'
@@ -9,6 +9,12 @@ import { NativeActionButton, NativeForm, NativeTextInput } from '../../component
 const form = reactive({ username: '', password: '' })
 const busy = ref(false)
 const error = ref('')
+const demoMode = isDemoMode()
+
+function useDemoAccount(username: string) {
+  form.username = username
+  form.password = '123456'
+}
 
 function enter(actor: SessionUser) {
   if (actor.roles.some(role => role === 'STUDENT' || role === 'EMPLOYER')) {
@@ -71,6 +77,13 @@ onShow(restore)
     <main class="mobile-content login-content">
       <NativeForm class="mobile-card login-card" @submit.prevent="login">
         <view class="login-card-heading"><h2>登录账号</h2><text>学生 / 用工单位</text></view>
+        <view v-if="demoMode" class="mobile-field">
+          <text>本地演示 · 数据仅保存在当前运行期间</text>
+          <view class="demo-accounts">
+            <NativeActionButton class="mobile-choice" @click="useDemoAccount('student')">使用学生演示账号</NativeActionButton>
+            <NativeActionButton class="mobile-choice" @click="useDemoAccount('employer')">使用用工方演示账号</NativeActionButton>
+          </view>
+        </view>
         <view class="mobile-field">
           <text>账号</text>
           <NativeTextInput v-model="form.username" aria-label="账号" class="mobile-input" maxlength="80" placeholder="请输入账号" autocomplete="username" />
@@ -106,6 +119,8 @@ onShow(restore)
 .login-card-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 22px; }
 .login-card-heading h2 { margin: 0; font-size: 20px; }
 .login-card-heading text { color: #71847f; font-size: 12px; }
+.demo-accounts { display: flex; flex-wrap: wrap; gap: 12px; }
+.demo-accounts .mobile-choice { flex: 1 1 178px; }
 .login-links { display: flex; justify-content: space-between; gap: 12px; margin-top: 12px; }
 .login-links .mobile-link { margin: 0; }
 @media (max-width: 350px) { .login-mascot { width: 105px; } .login-welcome h1 { font-size: 22px; } }

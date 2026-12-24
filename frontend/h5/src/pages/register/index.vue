@@ -165,10 +165,18 @@ onLoad((query) => {
             </view>
             <view class="mobile-field">
               <text>学院</text>
+              <!-- #ifdef H5 -->
               <select v-model="student.collegeId" aria-label="学院" class="mobile-input" :disabled="loading || !options.length">
                 <option value="" disabled>{{ loading ? '正在加载学院' : '请选择学院' }}</option>
                 <option v-for="item in options" :key="item.itemId" :value="item.itemId">{{ item.name }}</option>
               </select>
+              <!-- #endif -->
+              <!-- #ifdef MP-WEIXIN -->
+              <picker :range="options" range-key="name" :disabled="loading || !options.length"
+                @change="student.collegeId = options[Number($event.detail.value)]?.itemId || ''">
+                <view class="mobile-input">{{ options.find(item => item.itemId === student.collegeId)?.name || '请选择学院' }}</view>
+              </picker>
+              <!-- #endif -->
             </view>
           </template>
           <template v-else>
@@ -178,10 +186,18 @@ onLoad((query) => {
             </view>
             <view class="mobile-field">
               <text>单位类型</text>
+              <!-- #ifdef H5 -->
               <select v-model="employer.unitTypeCode" aria-label="单位类型" class="mobile-input" :disabled="loading || !options.length">
                 <option value="" disabled>{{ loading ? '正在加载类型' : '请选择单位类型' }}</option>
                 <option v-for="item in options" :key="item.itemId" :value="item.code">{{ item.name }}</option>
               </select>
+              <!-- #endif -->
+              <!-- #ifdef MP-WEIXIN -->
+              <picker :range="options" range-key="name" :disabled="loading || !options.length"
+                @change="employer.unitTypeCode = options[Number($event.detail.value)]?.code || ''">
+                <view class="mobile-input">{{ options.find(item => item.code === employer.unitTypeCode)?.name || '请选择单位类型' }}</view>
+              </picker>
+              <!-- #endif -->
             </view>
             <view class="mobile-field">
               <text>经办人姓名</text>

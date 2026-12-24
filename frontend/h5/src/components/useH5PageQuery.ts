@@ -5,6 +5,7 @@ export function useH5PageQuery(
   apply: (query: Record<string, string | undefined>) => void,
   refresh: () => void | Promise<void>,
 ) {
+  // #ifdef H5
   let current = ''
 
   function sync() {
@@ -24,13 +25,18 @@ export function useH5PageQuery(
   }
 
   function unbind() { window.removeEventListener('hashchange', change) }
+  // #endif
 
   onLoad(query => apply(query ?? {}))
   onShow(() => {
+    // #ifdef H5
     sync()
     window.addEventListener('hashchange', change)
+    // #endif
     void refresh()
   })
+  // #ifdef H5
   onHide(unbind)
   onUnload(unbind)
+  // #endif
 }

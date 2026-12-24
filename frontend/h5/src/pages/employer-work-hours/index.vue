@@ -163,9 +163,14 @@ useH5PageQuery('/pages/employer-work-hours/index', query => {
           <view v-for="extra in extras" :key="extra.source.extraId" class="mobile-subsection">
             <h3>额外工时 {{ timeLabel(extra.source.startAt) }} 至 {{ timeLabel(extra.source.endAt) }}</h3>
             <p>{{ extra.source.reason }}</p>
+            <!-- #ifdef H5 -->
             <select v-model="extra.decision" aria-label="额外工时核实结果" class="mobile-input">
               <option value="APPROVE">通过</option><option value="REJECT">驳回</option>
             </select>
+            <!-- #endif -->
+            <!-- #ifdef MP-WEIXIN -->
+            <picker :range="['通过', '驳回']" @change="extra.decision = Number($event.detail.value) === 0 ? 'APPROVE' : 'REJECT'"><view class="mobile-input">{{ extra.decision === 'APPROVE' ? '通过' : '驳回' }}</view></picker>
+            <!-- #endif -->
             <template v-if="extra.decision === 'APPROVE'">
               <view v-for="(part,index) in extra.intervals" :key="index" class="mobile-subsection">
                 <NativeTextInput v-model="part.startAt" type="datetime-local" step="0.001" aria-label="核定开始时间" class="mobile-input" />

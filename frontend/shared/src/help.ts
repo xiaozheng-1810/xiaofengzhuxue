@@ -1,4 +1,4 @@
-import { ApiError, csrf, readResponse, request, type Page } from './index'
+import { ApiError, csrf, isDemoMode, readResponse, request, type Page } from './index'
 import { queryPath } from './recruitment'
 
 export interface PolicyInput {
@@ -44,6 +44,20 @@ export function feedback(id: string, rating: Rating, comment: string) {
 
 export async function chat(question: string, conversationId: string | undefined, signal: AbortSignal,
   receive: (frame: ChatEvent) => void) {
+  if (isDemoMode()) {
+    if (signal.aborted) throw new Error('已停止回答')
+    receive({ event: 'meta', data: { answerId: 'demo-answer', conversationId: conversationId || 'demo-conversation' } })
+    const type: Action['type'] | undefined = /岗位|工作|招聘/.test(question) ? 'POSTS'
+      : /补卡/.test(question) ? 'MAKEUP'
+      : /待审|待审核/.test(question) ? 'UNIT_HOURS'
+      : /工时/.test(question) ? 'MY_HOURS' : undefined
+    receive({ event: 'delta', data: { text: type
+      ? '这是本地演示回答。你可以通过下方入口查看对应的模拟数据。'
+      : '这是本地演示回答，尚未连接制度知识库。请以学校正式制度为准。' } })
+    if (type) receive({ event: 'action', data: { type, filters: {} } })
+    receive({ event: 'done', data: { outcome: 'DEMO' } })
+    return
+  }
   const token = await csrf()
   const response = await fetch('/api/ai/chat', {
     method: 'POST', credentials: 'same-origin', signal,

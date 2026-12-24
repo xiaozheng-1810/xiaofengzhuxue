@@ -1,3 +1,7 @@
+import { clearMiniSession, isMiniProgram, miniRequest } from './miniTransport'
+import { demoRequest, DemoError } from './demo'
+declare const __XIAOFENG_MINI_DEMO__: boolean
+
 export interface ApiResponse<T> {
   code: string
   message: string
@@ -71,8 +75,45 @@ interface RequestOptions {
   form?: FormData
 }
 
+export function isDemoMode(): boolean {
+  return (typeof __XIAOFENG_MINI_DEMO__ !== 'undefined' && __XIAOFENG_MINI_DEMO__) ||
+    import.meta.env.VITE_DEMO_MODE === 'true'
+}
+
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<ApiResponse<T>> {
   const method = options.method ?? 'GET'
+  if (isDemoMode()) {
+    try {
+      return { code: 'OK', message: '本地演示', data: await demoRequest(path, method, options.json) as T, traceId: 'local-demo' }
+    } catch (failure) {
+      if (failure instanceof DemoError) throw new ApiError(failure.status, failure.code, failure.message)
+      throw failure
+    }
+  }
+  if (isMiniProgram()) {
+    if (options.form) throw new ApiError(0, 'UNSUPPORTED', '请在网页端办理文件上传')
+    const headers: Record<string, string> = { Accept: 'application/json' }
+    if (method !== 'GET') {
+      const token = await csrf()
+      headers[token.headerName] = token.token
+    }
+    if (options.json !== undefined) headers['Content-Type'] = 'application/json'
+    let response
+    try {
+      response = await miniRequest(path, method, headers, options.json)
+    } catch (error) {
+      throw new ApiError(0, 'NETWORK_ERROR', error instanceof Error ? error.message : '无法连接服务，请检查网络后重试')
+    }
+    const body = response.data as ApiResponse<T> | undefined
+    if (response.statusCode < 200 || response.statusCode >= 300 || body?.code !== 'OK') {
+      if (body?.code === 'UNAUTHENTICATED' || body?.code === 'CSRF_INVALID') csrfRequest = undefined
+      if (body?.code === 'UNAUTHENTICATED') clearMiniSession()
+      const details = body?.data as { fields?: FieldIssue[] } | undefined
+      throw new ApiError(response.statusCode, body?.code ?? 'SERVICE_UNAVAILABLE',
+        body?.message ?? '服务暂时无法响应，请重试', body?.traceId ?? '', details?.fields ?? [])
+    }
+    return body
+  }
   const headers = new Headers({ Accept: 'application/json' })
   if (method !== 'GET') {
     const token = await csrf()
@@ -127,6 +168,7 @@ export async function signIn(username: string, password: string): Promise<Sessio
 export async function signOut(): Promise<void> {
   await request<null>('/auth/logout', { method: 'POST' })
   csrfRequest = undefined
+  clearMiniSession()
 }
 
 export function currentUser() {
@@ -280,9 +322,9 @@ export interface Message {
 }
 
 export function listMessages(filters: { page: number; unread?: boolean }) {
-  const query = new URLSearchParams({ page: String(filters.page), pageSize: '20' })
-  if (filters.unread !== undefined) query.set('unread', String(filters.unread))
-  return request<Page<Message>>('/messages?' + query.toString())
+  const query = 'page=' + encodeURIComponent(String(filters.page)) + '&pageSize=20' +
+    (filters.unread === undefined ? '' : '&unread=' + encodeURIComponent(String(filters.unread)))
+  return request<Page<Message>>('/messages?' + query)
 }
 
 export function markMessageRead(id: string) {

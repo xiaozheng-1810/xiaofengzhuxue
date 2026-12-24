@@ -90,7 +90,13 @@ const turns = ref<Turn[]>([])
 const question = ref('')
 const asking = ref(false)
 let conversation: string | undefined
-let controller: AbortController | undefined
+let controller: { signal: AbortSignal; abort: () => void } | undefined
+
+function makeController() {
+  if (typeof AbortController !== 'undefined') return new AbortController()
+  const signal = { aborted: false }
+  return { signal: signal as AbortSignal, abort() { signal.aborted = true } }
+}
 
 async function ask(value: string) {
   if (!value.trim() || asking.value) return
@@ -98,7 +104,7 @@ async function ask(value: string) {
   turns.value.push(turn)
   question.value = ''
   asking.value = true
-  controller = new AbortController()
+  controller = makeController()
   const signal = controller.signal
   try {
     await chat(turn.question, conversation, signal, frame => {

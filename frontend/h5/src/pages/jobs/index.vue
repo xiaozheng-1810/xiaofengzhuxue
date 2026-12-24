@@ -162,12 +162,26 @@ onShow(async () => {
           <view class="mobile-field"><text>岗位关键词</text><NativeTextInput v-model="keyword" aria-label="岗位关键词" class="mobile-input" maxlength="160" /></view>
           <details class="jobs-filters">
           <summary>筛选类别、地点和时间</summary>
-          <view class="mobile-field"><text>岗位类别</text><select v-model="category" aria-label="岗位类别" class="mobile-input">
+          <view class="mobile-field"><text>岗位类别</text>
+          <!-- #ifdef H5 -->
+          <select v-model="category" aria-label="岗位类别" class="mobile-input">
             <option value="">全部类别</option><option v-for="item in categories" :key="item.itemId" :value="item.itemId">{{ item.name }}</option>
-          </select></view>
-          <view class="mobile-field"><text>地点</text><select v-model="locationId" aria-label="地点" class="mobile-input">
+          </select>
+          <!-- #endif -->
+          <!-- #ifdef MP-WEIXIN -->
+          <picker :range="['全部类别', ...categories.map(item => item.name)]" @change="category = Number($event.detail.value) ? categories[Number($event.detail.value) - 1]?.itemId || '' : ''"><view class="mobile-input">{{ categories.find(item => item.itemId === category)?.name || '全部类别' }}</view></picker>
+          <!-- #endif -->
+          </view>
+          <view class="mobile-field"><text>地点</text>
+          <!-- #ifdef H5 -->
+          <select v-model="locationId" aria-label="地点" class="mobile-input">
             <option value="">全部地点</option><option v-for="item in locations" :key="item.locationId" :value="item.locationId">{{ item.name }}</option>
-          </select></view>
+          </select>
+          <!-- #endif -->
+          <!-- #ifdef MP-WEIXIN -->
+          <picker :range="['全部地点', ...locations.map(item => item.name)]" @change="locationId = Number($event.detail.value) ? locations[Number($event.detail.value) - 1]?.locationId || '' : ''"><view class="mobile-input">{{ locations.find(item => item.locationId === locationId)?.name || '全部地点' }}</view></picker>
+          <!-- #endif -->
+          </view>
           <view class="mobile-field"><text>开始日期与时间（北京时间）</text>
             <NativeTextInput v-model="from" type="datetime-local" aria-label="开始日期与时间" class="mobile-input" />
           </view>

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { onHide, onLoad, onUnload } from '@dcloudio/uni-app'
+// #ifdef H5
 import { BrowserQRCodeReader, type IScannerControls } from '@zxing/browser'
-import { errorMessage } from '@xiaofeng/api'
+// #endif
+import { errorMessage, isDemoMode } from '@xiaofeng/api'
 import { findMatches, punch, type Action, type Candidate } from '@xiaofeng/api/attendance'
 import { timeLabel } from '@xiaofeng/api/recruitment'
 import { onBeforeUnmount, ref } from 'vue'
@@ -20,17 +22,23 @@ const busy = ref(false)
 const running = ref(false)
 const result = ref('')
 const error = ref('')
+// #ifdef H5
 let readerControls: IScannerControls | undefined
+// #endif
 let generation = 0
+// #ifdef H5
 let preview: HTMLVideoElement | undefined
+// #endif
 
 function stop() {
   generation++
+  // #ifdef H5
   readerControls?.stop()
   readerControls = undefined
   const stream = preview?.srcObject
   if (stream instanceof MediaStream) stream.getTracks().forEach((track) => track.stop())
   if (preview) preview.srcObject = null
+  // #endif
   busy.value = false
   running.value = false
 }
@@ -43,6 +51,34 @@ async function start() {
   selectedId.value = ''
   candidates.value = []
   submitted.value = undefined
+  if (isDemoMode()) {
+    if (attendance.value) {
+      qrToken.value = 'LOCAL-DEMO-LOCATION'
+      await match()
+    } else result.value = 'LOCAL-DEMO-LOCATION'
+    return
+  }
+  // #ifdef MP-WEIXIN
+  if ((globalThis as typeof globalThis & { wx?: unknown }).wx) {
+  busy.value = true
+  uni.scanCode({
+    onlyFromCamera: true,
+    scanType: ['qrCode'],
+    success(scan) {
+      if (attendance.value) {
+        qrToken.value = scan.result
+        void match()
+      } else result.value = scan.result
+    },
+    fail(failure) {
+      error.value = failure.errMsg.includes('cancel') ? '已取消扫码' : '无法扫码，请检查相机权限后重试'
+    },
+    complete() { busy.value = false },
+  })
+  return
+  }
+  // #endif
+  // #ifdef H5
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
     error.value = '请从可信 HTTPS 地址打开此页面后重试'
     return
@@ -100,6 +136,7 @@ async function start() {
   } finally {
     if (current === generation) busy.value = false
   }
+  // #endif
 }
 
 async function match() {
@@ -119,8 +156,16 @@ async function match() {
 
 async function submit() {
   if (!selectedId.value || sending.value) return
+  const requestId = () => {
+    // Request IDs identify retries; they are not credentials.
+    if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID()
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (character) => {
+      const random = Math.floor(Math.random() * 16)
+      return (character === 'x' ? random : (random & 3) | 8).toString(16)
+    })
+  }
   const request = submitted.value ?? {
-    qrToken: qrToken.value, action: action.value, assignmentId: selectedId.value, requestId: crypto.randomUUID(),
+    qrToken: qrToken.value, action: action.value, assignmentId: selectedId.value, requestId: requestId(),
   }
   submitted.value = request
   sending.value = true
@@ -145,8 +190,10 @@ onHide(stop)
 onUnload(stop)
 onBeforeUnmount(() => {
   stop()
+  // #ifdef H5
   preview?.remove()
   preview = undefined
+  // #endif
 })
 </script>
 
@@ -161,7 +208,9 @@ onBeforeUnmount(() => {
           :aria-pressed="action === 'CHECK_OUT'" @click="action = 'CHECK_OUT'">签退</NativeActionButton>
       </view>
       <p>{{ attendance ? '选择签到或签退，再扫描工作地点二维码。' : '开启相机，将测试二维码放入取景框。' }}</p>
+      <!-- #ifdef H5 -->
       <view id="camera-preview" class="camera-preview" />
+      <!-- #endif -->
       <view class="camera-actions">
         <NativeActionButton v-if="running || busy" class="camera-button" @click="stop">停止相机</NativeActionButton>
         <NativeActionButton v-else class="camera-button" :disabled="sending || matchBusy" @click="start">{{ qrToken ? '重新扫码' : '开启相机' }}</NativeActionButton>
@@ -171,8 +220,8 @@ onBeforeUnmount(() => {
       <view v-if="attendance && candidates.length" class="mobile-card mobile-stack">
         <h2>选择班次</h2>
         <label v-for="item in candidates" :key="item.assignmentId" class="camera-candidate">
-          <input type="radio" name="assignmentId" :checked="selectedId === item.assignmentId"
-            :disabled="!!submitted" @click="selectedId = item.assignmentId">
+          <radio :checked="selectedId === item.assignmentId"
+            :disabled="!!submitted" @click="selectedId = item.assignmentId" />
           <span>{{ item.postTitle }} · {{ item.locationName }} · {{ timeLabel(item.startAt) }}</span>
         </label>
         <NativeActionButton class="mobile-primary" :disabled="!selectedId || sending" @click="submit">

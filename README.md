@@ -53,6 +53,10 @@ HTTPS 默认端口为 8443。MySQL 使用 Compose 命名卷保留数据。排查
 
 ## 本地开发
 
+微信小程序采用纯前端本地模拟演示，不需要服务器、域名或密钥。运行 `pnpm --dir frontend --filter @xiaofeng/h5 build:mp-weixin`，在微信开发者工具导入 `frontend/h5/dist/build/mp-weixin`，选择测试号或无 AppID 模式。登录页提供学生和用工方演示账号，密码均为 `123456`。数据保存在运行内存，重新启动后重置。
+
+目前可演示岗位查询、学生报名、切换用工方录用、学生模拟打卡及工时确认和用工方审核。工时采用固定的 180 分钟样例。小蜂使用本地预设回复，未接入真实模型。其他未完成的操作会提示尚未开放，开发者工具页面效果仍待验证。如需浏览器预览模拟数据，可设置 `VITE_DEMO_MODE=true` 后启动 H5。
+
 使用 JDK 21、Maven、MySQL 8.0、Node.js 24.15 和 pnpm 12.18。预先创建 `xiaofengzhuxue` 数据库并为应用账号授予该库所需权限。在后端终端设置 `APP_DB_PASSWORD`、`APP_ADMIN_USERNAME`、`APP_ADMIN_PASSWORD`，本机 HTTP 开发设置 `APP_COOKIE_SECURE=false`。数据库默认连接 `127.0.0.1:3306`，账号为 `xiaofeng`，可用 `APP_DB_URL` 和 `APP_DB_USER` 覆盖。
 
 Flyway 在一期 V1 上追加 V2 至 V7。使用独立的本地 MySQL 实例时，迁移账号需要该库的 DDL 与触发器权限。开启二进制日志的实例按其运维策略配置触发器创建许可。可用 `APP_FILE_DIR` 指定本机经营证明、制度原文和索引根目录，并为后端进程提供该目录的读写权限。
