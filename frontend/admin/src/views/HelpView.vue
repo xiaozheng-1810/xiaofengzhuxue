@@ -16,6 +16,5 @@ function visit(type: Action['type'], month?: string) {
 </script>
 
 <template>
-  <div class="page-heading"><h1>帮助中心</h1></div>
-  <HelpCenter v-if="session.actor" :actor="session.actor" :report="report" @visit="visit" />
+  <HelpCenter v-if="session.actor" :key="session.actor.accountId" :actor="session.actor" :report="report" @visit="visit" />
 </template>

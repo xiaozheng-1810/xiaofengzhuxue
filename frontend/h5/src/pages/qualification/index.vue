@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import StudentNav from '../../components/StudentNav.vue'
 import { onShow } from '@dcloudio/uni-app'
-import { ApiError, downloadQualificationProof, errorMessage, myQualification,
+import { ApiError, downloadQualificationProof, errorMessage, myQualification, isDemoMode, request,
   qualificationLabels, signOut, type Qualification } from '@xiaofeng/api'
 import { ref } from 'vue'
 import { NativeActionButton } from '../../components/nativeControls'
@@ -10,6 +10,16 @@ const application = ref<Qualification>()
 const loading = ref(true)
 const loggingOut = ref(false)
 const error = ref('')
+const demo = isDemoMode()
+async function simulate(decision: 'APPROVE' | 'RETURN') {
+  if (!demo || loading.value) return
+  loading.value = true
+  try {
+    await request('/demo/qualification', { method:'POST', json:{ decision } })
+    await load()
+  } catch (failure) { error.value = errorMessage(failure) }
+  finally { loading.value = false }
+}
 
 async function load() {
   loading.value = true
@@ -64,6 +74,10 @@ onShow(load)
         <template v-if="application">
           <h2>{{ application.student?.fullName ?? application.employer?.unitName }}</h2>
           <p class="mobile-status">{{ qualificationLabels[application.status] }}</p>
+          <view v-if="demo && application.status === 'PENDING'" class="mobile-actions">
+            <NativeActionButton class="mobile-choice" :disabled="loading" @click="simulate('RETURN')">模拟退回</NativeActionButton>
+            <NativeActionButton class="mobile-choice" :disabled="loading" @click="simulate('APPROVE')">模拟审核通过</NativeActionButton>
+          </view>
           <p v-if="application.reviewReason">{{ application.reviewReason }}</p>
           <NativeActionButton v-if="application.employer?.hasProof" class="mobile-link" @click="download">下载经营证明</NativeActionButton>
           <h3>审核历史</h3>

@@ -3,7 +3,7 @@ import { onHide, onLoad, onUnload } from '@dcloudio/uni-app'
 // #ifdef H5
 import { BrowserQRCodeReader, type IScannerControls } from '@zxing/browser'
 // #endif
-import { errorMessage, isDemoMode } from '@xiaofeng/api'
+import { errorMessage, isDemoMode, request } from '@xiaofeng/api'
 import { findMatches, punch, type Action, type Candidate } from '@xiaofeng/api/attendance'
 import { timeLabel } from '@xiaofeng/api/recruitment'
 import { onBeforeUnmount, ref } from 'vue'
@@ -11,6 +11,7 @@ import { NativeActionButton } from '../../components/nativeControls'
 
 const enabled = import.meta.env.DEV || import.meta.env.VITE_ENABLE_CAMERA_CHECK === 'true'
 const attendance = ref(false)
+const demo = isDemoMode()
 const action = ref<Action>('CHECK_IN')
 const qrToken = ref('')
 const candidates = ref<Candidate[]>([])
@@ -154,6 +155,16 @@ async function match() {
   }
 }
 
+async function missCheckout() {
+  if (!demo || sending.value) return
+  sending.value = true
+  try {
+    await request('/demo/missed-checkout', { method:'POST' })
+    uni.redirectTo({url:'/pages/attendance/index'})
+  } catch (failure) { error.value = errorMessage(failure) }
+  finally { sending.value = false }
+}
+
 async function submit() {
   if (!selectedId.value || sending.value) return
   const requestId = () => {
@@ -207,15 +218,16 @@ onBeforeUnmount(() => {
         <NativeActionButton :class="{ selected: action === 'CHECK_OUT' }" :disabled="busy || running || matchBusy || !!qrToken || sending"
           :aria-pressed="action === 'CHECK_OUT'" @click="action = 'CHECK_OUT'">签退</NativeActionButton>
       </view>
-      <p>{{ attendance ? '选择签到或签退，再扫描工作地点二维码。' : '开启相机，将测试二维码放入取景框。' }}</p>
+      <p>{{ demo ? '模拟图书馆地点码。录用后依次签到、签退，生成 180 分钟演示工时。' : attendance ? '选择签到或签退，再扫描工作地点二维码。' : '开启相机，将测试二维码放入取景框。' }}</p>
       <!-- #ifdef H5 -->
-      <view id="camera-preview" class="camera-preview" />
+      <view v-if="!demo" id="camera-preview" class="camera-preview" />
       <!-- #endif -->
       <view class="camera-actions">
         <NativeActionButton v-if="running || busy" class="camera-button" @click="stop">停止相机</NativeActionButton>
-        <NativeActionButton v-else class="camera-button" :disabled="sending || matchBusy" @click="start">{{ qrToken ? '重新扫码' : '开启相机' }}</NativeActionButton>
+        <NativeActionButton v-else class="camera-button" :disabled="sending || matchBusy" @click="start">{{ demo ? '模拟扫码' : qrToken ? '重新扫码' : '开启相机' }}</NativeActionButton>
       </view>
       <p v-if="busy" role="status">等待相机权限</p>
+      <NativeActionButton v-if="demo && attendance" class="mobile-link" :disabled="sending" @click="missCheckout">签到后模拟漏签退并补报</NativeActionButton>
       <p v-if="matchBusy" role="status">正在匹配排班</p>
       <view v-if="attendance && candidates.length" class="mobile-card mobile-stack">
         <h2>选择班次</h2>

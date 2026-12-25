@@ -50,7 +50,7 @@ async function logout() {
         小蜂助学
       </RouterLink>
       <div class="session-controls">
-        <RouterLink v-if="session.actor?.roles.includes('EMPLOYER')" to="/help">帮助中心</RouterLink>
+        <RouterLink v-if="session.actor?.roles.includes('EMPLOYER')" to="/help">小蜂</RouterLink>
         <RouterLink to="/messages">消息</RouterLink>
         <span>{{ session.actor?.displayName }}</span>
         <ElButton size="small" plain :loading="busy" @click="logout">退出登录</ElButton>

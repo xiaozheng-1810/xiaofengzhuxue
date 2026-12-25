@@ -137,7 +137,6 @@ export function decideAppeal(id:string,input:{decision:'UPHOLD'|'ADJUST';reason:
   return request<Appeal>('/appeals/'+part(id)+'/decision',{method:'POST',json:input})
 }
 export function businessMonth() {
-  const parts = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit'})
-    .formatToParts(new Date())
-  return parts.find(part => part.type === 'year')!.value + '-' + parts.find(part => part.type === 'month')!.value
+  // 微信运行环境未必提供 Intl，按北京时间取业务月份。
+  return new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 7)
 }

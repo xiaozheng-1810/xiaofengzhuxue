@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ApiError, errorMessage } from '@xiaofeng/api'
+import { ApiError, errorMessage, isDemoMode } from '@xiaofeng/api'
 import { addMakeup, attendanceLabels, myAttendance, myAttendanceDetail, type Action, type Attendance } from '@xiaofeng/api/attendance'
-import { chinaTime, timeLabel } from '@xiaofeng/api/recruitment'
+import { beijingInput, chinaTime, timeLabel } from '@xiaofeng/api/recruitment'
 import { reactive, ref } from 'vue'
 import StudentNav from '../../components/StudentNav.vue'
 import { useH5PageQuery } from '../../components/useH5PageQuery'
@@ -47,7 +47,7 @@ function canMakeup(item: Attendance, action: Action) {
 
 function edit(item: Attendance, action: Action) {
   editing.value = item.assignmentId
-  Object.assign(form, { action, occurredAt:'', reason:'' })
+  Object.assign(form, { action, occurredAt:isDemoMode() ? beijingInput(item.endAt).slice(0,16) : '', reason:'' })
 }
 
 async function save() {

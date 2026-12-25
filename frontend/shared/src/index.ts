@@ -240,6 +240,7 @@ export function myQualification() {
 }
 
 export function resubmitQualification(input: StudentForm | EmployerForm, proof?: File) {
+  if (isDemoMode()) return request<Qualification>('/me/qualification/resubmit', { method: 'POST', json: input })
   return request<Qualification>('/me/qualification/resubmit', {
     method: 'POST', form: multipartQualification(input, proof),
   })

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onLoad } from '@dcloudio/uni-app'
-import { activeColleges, activeUnitTypes, errorMessage, myQualification, registerEmployer,
+import { activeColleges, activeUnitTypes, errorMessage, isDemoMode, myQualification, registerEmployer,
   registerStudent, resubmitQualification, type DictionaryItem, type Qualification, type QualificationType } from '@xiaofeng/api'
 import { reactive, ref } from 'vue'
 import beeIcon from '../../../../shared/brand/bee-app-icon.png'
@@ -18,6 +18,11 @@ const loadError = ref('')
 const file = ref<File>()
 const account = reactive({ username: '', password: '' })
 const student = reactive({ fullName: '', studentNo: '', collegeId: '' })
+const demo = isDemoMode()
+if (demo) {
+  Object.assign(account, { username:'student', password:'123456' })
+  Object.assign(student, { fullName:'演示学生', studentNo:'DEMO001', collegeId:'demo-college' })
+}
 const employer = reactive({ unitName: '', unitTypeCode: '', contactName: '', contactPhone: '' })
 const cameraCheck = import.meta.env.DEV || import.meta.env.VITE_ENABLE_CAMERA_CHECK === 'true'
 let sequence = 0
@@ -114,7 +119,7 @@ async function initialize() {
 
 onLoad((query) => {
   revise.value = query?.mode === 'resubmit'
-  if (query?.type === 'employer') type.value = 'EMPLOYER'
+  if (!demo && query?.type === 'employer') type.value = 'EMPLOYER'
   void initialize()
 })
 </script>
@@ -131,18 +136,19 @@ onLoad((query) => {
     <main class="mobile-content">
       <view v-if="finished" class="mobile-card" role="status">
         <h2>申请已提交</h2>
-        <p>请登录查看审核进度。</p>
+        <p>{{ demo ? '选择学生演示账号登录，模拟审核通过或退回。' : '请登录查看审核进度。' }}</p>
         <navigator class="mobile-primary" url="/pages/login/index" open-type="redirect">前往登录</navigator>
       </view>
       <view v-else class="mobile-card">
-        <view v-if="!revise" class="mobile-switch" aria-label="注册身份">
+        <p v-if="demo" class="mobile-hint">使用虚构资料演练在校认证，登录时选择学生演示账号。</p>
+        <view v-if="!revise && !demo" class="mobile-switch" aria-label="注册身份">
           <NativeActionButton :class="{ selected: type === 'STUDENT' }" :aria-pressed="type === 'STUDENT'"
             @click="selectType('STUDENT')">学生</NativeActionButton>
           <NativeActionButton :class="{ selected: type === 'EMPLOYER' }" :aria-pressed="type === 'EMPLOYER'"
             @click="selectType('EMPLOYER')">用工单位</NativeActionButton>
         </view>
         <NativeForm v-if="!revise || previous" @submit.prevent="submit">
-          <template v-if="!revise">
+          <template v-if="!revise && !demo">
             <view class="mobile-field">
               <text>账号</text>
               <NativeTextInput v-model="account.username" aria-label="账号" class="mobile-input" maxlength="80"

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ApiError, currentUser, errorMessage } from '@xiaofeng/api'
+import { ApiError, currentUser, errorMessage, isDemoMode } from '@xiaofeng/api'
 import { appealLabels, businessMonth, getAppeal, getAppeals, getSettlements, getStatement, sendAppeal, settlementLabels, unitReviewAppeal,
   type Appeal, type Publication, type Settlement, type SettlementLine } from '@xiaofeng/api/settlement'
 import { timeLabel } from '@xiaofeng/api/recruitment'
@@ -9,6 +9,7 @@ import { useH5PageQuery } from '../../components/useH5PageQuery'
 import { NativeActionButton, NativeForm, NativeTextInput } from '../../components/nativeControls'
 
 const employer = ref(false)
+const demo = isDemoMode()
 const reviewId = ref('')
 const month = ref(businessMonth())
 const items = ref<Settlement[]>([])
@@ -95,7 +96,7 @@ async function review() {
   try {
     await unitReviewAppeal(reviewId.value, reason.value.trim())
     reviewId.value = ''
-    feedback.value = '单位核实意见已提交'
+    feedback.value = demo ? '已模拟中心裁定，学生可在消息中查看结果' : '单位核实意见已提交'
     await load()
   } catch (failure) { error.value = errorMessage(failure) }
   finally { saving.value = false }
@@ -134,7 +135,7 @@ useH5PageQuery('/pages/settlements/index', query => {
           <view v-for="line in part.lines" :key="line.lineId" class="mobile-subsection">
             <strong>{{ line.postTitle }}</strong>
             <p>工时酬金 {{ line.wages }} 元 · 补贴 {{ line.subsidyAmount }} 元 · 合计 {{ line.amount }} 元</p>
-            <NativeActionButton v-if="part.publication && part.status === 'PUBLISHED' && withinWindow(part.publication)" class="mobile-choice"
+            <NativeActionButton v-if="part.publication && part.status === 'PUBLISHED' && withinWindow(part.publication) && !(demo && appeals.some(row => row.lineId === line.lineId))" class="mobile-choice"
               @click="begin(part.publication,line)">对本条明细申诉</NativeActionButton>
             <NativeForm v-if="submitting?.lineId === line.lineId" class="mobile-subsection" @submit.prevent="submit">
               <view class="mobile-field"><text>申诉原因</text><NativeTextInput v-model="reason" aria-label="申诉原因" class="mobile-input" maxlength="1000" /></view>

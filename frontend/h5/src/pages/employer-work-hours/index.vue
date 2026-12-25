@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ApiError, errorMessage } from '@xiaofeng/api'
+import { ApiError, errorMessage, isDemoMode } from '@xiaofeng/api'
 import { auditWork, getOvertime, getWork, resolveDispute, submitOvertime, workDetail, workLabels,
   type Extra, type ExtraReview, type OvertimeCase, type TimeInterval, type WorkHours } from '@xiaofeng/api/attendance'
 import { beijingInput, chinaTime, timeLabel } from '@xiaofeng/api/recruitment'
@@ -114,7 +114,7 @@ function save() {
         approvedIntervals: item.decision === 'APPROVE' ? wire(item.intervals) : undefined }
     })
     await auditWork(row.workHoursId, decisions, opinion.value.trim() || undefined)
-    return '已提交中心复核'
+    return isDemoMode() ? '已模拟中心复核并公示月单，请切换至学生查看个人结算' : '已提交中心复核'
   })
 }
 function saveOvertime() {
@@ -160,7 +160,7 @@ useH5PageQuery('/pages/employer-work-hours/index', query => {
         <NativeActionButton v-if="item.status === 'PENDING_UNIT' || item.status === 'DISPUTED'" class="mobile-choice"
           :disabled="saving" @click="review(item)">{{ item.status === 'DISPUTED' ? '处理异议' : '审核工时' }}</NativeActionButton>
         <NativeForm v-if="editing?.workHoursId === item.workHoursId" class="mobile-subsection" @submit.prevent="save">
-          <view v-for="extra in extras" :key="extra.source.extraId" class="mobile-subsection">
+          <view v-for="extra in (item.status === 'DISPUTED' ? [] : extras)" :key="extra.source.extraId" class="mobile-subsection">
             <h3>额外工时 {{ timeLabel(extra.source.startAt) }} 至 {{ timeLabel(extra.source.endAt) }}</h3>
             <p>{{ extra.source.reason }}</p>
             <!-- #ifdef H5 -->

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onShow } from '@dcloudio/uni-app'
-import { ApiError, currentUser, errorMessage } from '@xiaofeng/api'
+import { ApiError, currentUser, errorMessage, isDemoMode, signIn } from '@xiaofeng/api'
 import { getEmployerDashboard, getStudentDashboard, todoLabels, type EmployerDashboard,
   type StudentDashboard, type Todo } from '@xiaofeng/api/dashboard'
 import { timeLabel } from '@xiaofeng/api/recruitment'
@@ -10,6 +10,16 @@ import StudentNav from '../../components/StudentNav.vue'
 import { NativeActionButton } from '../../components/nativeControls'
 
 const student = ref<StudentDashboard>()
+const demo = isDemoMode()
+async function switchRole() {
+  if (loading.value) return
+  loading.value = true
+  try {
+    await signIn(student.value ? 'employer' : 'student', '123456')
+    uni.reLaunch({ url: '/pages/dashboard/index' })
+  } catch (failure) { error.value = errorMessage(failure) }
+  finally { loading.value = false }
+}
 const employer = ref<EmployerDashboard>()
 const loading = ref(false)
 const error = ref('')
@@ -54,7 +64,7 @@ onShow(load)
   <view class="mobile-page">
     <view class="mobile-header dashboard-header">
       <view class="mobile-brand"><text>小蜂助学</text><h1>{{ employer ? '现场工作台' : '首页' }}</h1></view>
-      <navigator url="/pages/help/index"><view class="help-link"><img :src="beeAssistant" alt="" width="56" height="56">帮助中心</view></navigator>
+      <navigator url="/pages/help/index"><view class="help-link"><img :src="beeAssistant" alt="" width="56" height="56">小蜂</view></navigator>
     </view>
     <StudentNav v-if="student" />
     <main class="mobile-content">
@@ -64,6 +74,14 @@ onShow(load)
         <NativeActionButton class="mobile-choice" @click="load">重试</NativeActionButton>
       </view>
       <template v-if="student || employer">
+        <view v-if="demo" class="mobile-actions mobile-stack">
+          <NativeActionButton class="mobile-choice" :disabled="loading" @click="switchRole">
+            切换到{{ student ? '用工方' : '学生' }}演示
+          </NativeActionButton>
+          <navigator v-if="student" class="mobile-link" url="/pages/settlements/index">个人结算</navigator>
+          <navigator v-else class="mobile-link" url="/pages/employer-work-hours/index">工时审核</navigator>
+          <navigator v-if="student" class="mobile-link" url="/pages/attendance/index">我的考勤</navigator>
+        </view>
         <section class="mobile-card mobile-stack">
           <h2>今日班次</h2>
           <p class="mobile-hint">{{ student?.today ?? employer?.today }}</p>

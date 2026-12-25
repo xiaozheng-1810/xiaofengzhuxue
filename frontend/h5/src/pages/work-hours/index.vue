@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ApiError, errorMessage } from '@xiaofeng/api'
+import { ApiError, errorMessage, isDemoMode } from '@xiaofeng/api'
 import { addDispute, addExtraWork, confirmWork, getConfirmedWorkSummary, getWork, workDetail, workLabels, type WorkHours } from '@xiaofeng/api/attendance'
-import { chinaTime, timeLabel } from '@xiaofeng/api/recruitment'
+import { myAttendanceDetail } from '@xiaofeng/api/attendance'
+import { beijingInput, chinaTime, timeLabel } from '@xiaofeng/api/recruitment'
 import { reactive, ref } from 'vue'
 import StudentNav from '../../components/StudentNav.vue'
 import { useH5PageQuery } from '../../components/useH5PageQuery'
@@ -50,9 +51,19 @@ async function load() {
   } finally { loading.value = false }
 }
 
-function open(id:string,type:'extra'|'dispute') {
+async function open(id:string,type:'extra'|'dispute') {
   edit.value = {id,type}
   Object.assign(form, {startAt:'',endAt:'',reason:''})
+  if (isDemoMode() && type === 'extra') {
+    const item = items.value.find(row => row.workHoursId === id)
+    if (!item) return
+    try {
+      const { data } = await myAttendanceDetail(item.assignmentId)
+      const start = Math.ceil(Date.parse(data.endAt) / 60000) * 60000
+      form.startAt = beijingInput(new Date(start).toISOString()).slice(0,16)
+      form.endAt = beijingInput(new Date(start + 600000).toISOString()).slice(0,16)
+    } catch (failure) { error.value = errorMessage(failure) }
+  }
 }
 
 async function run(action: () => Promise<string>) {

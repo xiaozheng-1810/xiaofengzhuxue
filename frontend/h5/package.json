@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "dev": "uni -p h5",
+    "demo:ai": "node scripts/demo-ai.mjs",
     "dev:mp-weixin": "uni -p mp-weixin",
     "typecheck": "vue-tsc --noEmit",
     "build": "uni build -p h5",
