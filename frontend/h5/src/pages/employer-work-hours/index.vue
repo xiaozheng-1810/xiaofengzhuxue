@@ -139,7 +139,7 @@ useH5PageQuery('/pages/employer-work-hours/index', query => {
 
 <template>
   <view class="mobile-page">
-    <view class="mobile-header"><h1>{{ todo === 'OVERTIME' ? '待裁定超额工时' : todo === 'PENDING_UNIT' ? '待审核工时' : '工时审核' }}</h1></view>
+    <view class="mobile-header"><h1 class="mobile-title">{{ todo === 'OVERTIME' ? '待裁定超额工时' : todo === 'PENDING_UNIT' ? '待审核工时' : '工时审核' }}</h1></view>
     <main class="mobile-content">
       <navigator class="mobile-link mobile-stack" url="/pages/employer-shifts/index" open-type="redirect">返回用工方班次</navigator>
       <NativeActionButton v-if="focused" class="mobile-link" @click="focused = ''; load()">查看本单位全部工时</NativeActionButton>

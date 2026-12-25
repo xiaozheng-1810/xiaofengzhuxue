@@ -210,7 +210,7 @@ onBeforeUnmount(() => {
 
 <template>
   <main class="camera-page">
-    <h1>{{ attendance ? '扫码考勤' : '相机验证' }}</h1>
+    <h1 class="mobile-title">{{ attendance ? '扫码考勤' : '相机验证' }}</h1>
     <template v-if="enabled || attendance">
       <view v-if="attendance" class="mobile-switch" aria-label="考勤动作">
         <NativeActionButton :class="{ selected: action === 'CHECK_IN' }" :disabled="busy || running || matchBusy || !!qrToken || sending"
@@ -249,7 +249,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .camera-page { max-width: 460px; margin: auto; padding: 17px 16px; }
-h1 { margin: 0; font-size: 24px; }
+.mobile-title { margin: 0; font-size: 24px; }
 p { color: #405954; overflow-wrap: anywhere; }
 .camera-preview {
   display: block;

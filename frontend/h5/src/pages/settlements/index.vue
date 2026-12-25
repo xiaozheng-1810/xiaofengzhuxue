@@ -113,7 +113,7 @@ useH5PageQuery('/pages/settlements/index', query => {
 
 <template>
   <view class="mobile-page">
-    <view class="mobile-header"><h1>{{ employer ? '单位结算申诉' : '个人结算' }}</h1></view><StudentNav v-if="!employer" />
+    <view class="mobile-header"><h1 class="mobile-title">{{ employer ? '单位结算申诉' : '个人结算' }}</h1></view><StudentNav v-if="!employer" />
     <main class="mobile-content">
       <navigator v-if="employer" class="mobile-link" url="/pages/dashboard/index" open-type="redirect">返回工作台</navigator>
       <NativeActionButton v-else-if="focused" class="mobile-link mobile-stack" @click="focused = undefined; load()">查看全部结算</NativeActionButton>

@@ -75,7 +75,7 @@ onShow(load)
 
 <template>
   <view class="mobile-page">
-    <view class="mobile-header"><h1>消息</h1></view><StudentNav v-if="!employer" />
+    <view class="mobile-header"><h1 class="mobile-title">消息</h1></view><StudentNav v-if="!employer" />
     <main class="mobile-content">
       <view class="mobile-actions mobile-stack">
         <NativeActionButton class="mobile-choice" :class="{ chosen: !unread }" :aria-pressed="!unread"

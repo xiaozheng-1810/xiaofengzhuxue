@@ -161,7 +161,7 @@ useH5PageQuery('/pages/employer-shifts/index', query => {
 
 <template>
   <view class="mobile-page">
-    <view class="mobile-header"><h1>{{ todo ? todoLabels[todo] : '用工方班次' }}</h1></view>
+    <view class="mobile-header"><h1 class="mobile-title">{{ todo ? todoLabels[todo] : '用工方班次' }}</h1></view>
     <main class="mobile-content">
       <p v-if="error" class="mobile-error" role="alert">{{ error }}</p>
       <p v-if="feedback" role="status">{{ feedback }}</p>

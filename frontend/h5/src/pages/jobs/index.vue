@@ -120,7 +120,7 @@ onShow(async () => {
 <template>
   <view class="mobile-page">
     <view class="mobile-header jobs-header">
-      <view><text class="jobs-brand">小蜂助学</text><h1>{{ selected ? '岗位详情' : '发现校园岗位' }}</h1><text v-if="!selected" class="jobs-intro">选择适合你的工作机会</text></view>
+      <view><text class="jobs-brand">小蜂助学</text><h1 class="mobile-title">{{ selected ? '岗位详情' : '发现校园岗位' }}</h1><text v-if="!selected" class="jobs-intro">选择适合你的工作机会</text></view>
       <img :src="beeAssistant" class="jobs-mascot" alt="小蜂助手">
     </view>
     <StudentNav v-if="actor?.roles.includes('STUDENT')" />
@@ -210,7 +210,7 @@ onShow(async () => {
 <style scoped>
 .jobs-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .jobs-brand { font-size: 13px; color: #d9e9df; font-weight: 600; }
-.jobs-header h1 { margin-top: 7px; }
+.jobs-header .mobile-title { margin-top: 7px; }
 .jobs-intro { display: block; margin-top: 7px; color: #d9e9df; font-size: 13px; }
 .jobs-mascot { width: 84px; height: 84px; object-fit: contain; flex: none; }
 .jobs-search h2 { margin-bottom: 16px; }

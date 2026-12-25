@@ -69,7 +69,7 @@ useH5PageQuery('/pages/attendance/index', query => { focused.value = query.assig
 
 <template>
   <view class="mobile-page">
-    <view class="mobile-header"><h1>考勤</h1></view><StudentNav />
+    <view class="mobile-header"><h1 class="mobile-title">考勤</h1></view><StudentNav />
     <main class="mobile-content">
       <navigator class="mobile-primary mobile-stack" url="/pages/camera/index?mode=attendance">扫码考勤</navigator>
       <NativeActionButton v-if="focused" class="mobile-link mobile-stack" @click="focused = ''; load()">查看全部考勤</NativeActionButton>

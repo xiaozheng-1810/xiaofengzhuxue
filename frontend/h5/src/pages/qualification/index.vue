@@ -64,7 +64,7 @@ onShow(load)
 
 <template>
   <view class="mobile-page">
-    <view class="mobile-header"><h1>资格审核进度</h1></view>
+    <view class="mobile-header"><h1 class="mobile-title">资格审核进度</h1></view>
     <StudentNav v-if="application?.type === 'STUDENT' && application.status === 'APPROVED'" />
     <main class="mobile-content">
       <view class="mobile-card">

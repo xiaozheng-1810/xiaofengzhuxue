@@ -101,7 +101,7 @@ useH5PageQuery('/pages/my-shifts/index', query => {
 
 <template>
   <view class="mobile-page">
-    <view class="mobile-header"><h1>我的班次</h1></view><StudentNav />
+    <view class="mobile-header"><h1 class="mobile-title">我的班次</h1></view><StudentNav />
     <main class="mobile-content">
       <h2 v-if="todo">{{ todoLabels[todo] }}</h2>
       <NativeActionButton v-if="focused || todo" class="mobile-link mobile-stack" @click="focused = undefined; todo = undefined; page = 1; load()">查看全部班次</NativeActionButton>

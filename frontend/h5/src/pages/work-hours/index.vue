@@ -105,7 +105,7 @@ useH5PageQuery('/pages/work-hours/index', query => {
 
 <template>
   <view class="mobile-page">
-    <view class="mobile-header"><h1>{{ status ? '待确认工时' : '我的工时' }}</h1></view><StudentNav />
+    <view class="mobile-header"><h1 class="mobile-title">{{ status ? '待确认工时' : '我的工时' }}</h1></view><StudentNav />
     <main class="mobile-content">
       <NativeActionButton v-if="focused" class="mobile-link mobile-stack" @click="focused = ''; load()">查看全部工时</NativeActionButton>
       <NativeForm v-else class="mobile-card mobile-stack" @submit.prevent="page = 1; load()">

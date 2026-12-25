@@ -17,7 +17,7 @@ page {
   color: #fbfcf9;
   padding: calc(22px + env(safe-area-inset-top)) max(20px, calc((100vw - 450px) / 2)) 26px;
 }
-.mobile-header h1 { margin: 13px 0 0; font-size: 24px; line-height: 1.25; letter-spacing: .02em; }
+.mobile-header .mobile-title { margin: 13px 0 0; font-size: 24px; line-height: 1.25; letter-spacing: .02em; }
 .mobile-brand { display: flex; align-items: center; gap: 9px; font-weight: 700; }
 .mobile-icon { display: block; flex: none; width: 34px; height: 34px; border-radius: 9px; }
 .mobile-content { max-width: 490px; margin: auto; padding: 20px 16px calc(28px + env(safe-area-inset-bottom)); }

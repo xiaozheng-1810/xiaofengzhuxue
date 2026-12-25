@@ -68,7 +68,7 @@ onShow(restore)
       <view class="login-hero-content">
         <view class="login-welcome">
           <text class="login-eyebrow">校园勤工助学服务</text>
-          <h1>你好，欢迎回来</h1>
+          <h1 class="mobile-title">你好，欢迎回来</h1>
           <p>找到适合你的岗位，记录每一份努力。</p>
         </view>
         <img :src="beeAssistant" class="login-mascot" alt="小蜂助手">
@@ -111,7 +111,7 @@ onShow(restore)
 .login-hero-content { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 35px; }
 .login-welcome { min-width: 0; }
 .login-eyebrow { color: #d9e9df; font-size: 13px; }
-.login-welcome h1 { margin: 10px 0; font-size: 25px; line-height: 1.3; }
+.login-welcome .mobile-title { margin: 10px 0; font-size: 25px; line-height: 1.3; }
 .login-welcome p { max-width: 200px; margin: 0; color: #d9e9df; font-size: 14px; line-height: 1.7; }
 .login-mascot { width: clamp(112px, 33vw, 155px); height: auto; flex: none; filter: drop-shadow(0 10px 12px rgb(8 33 29 / 22%)); }
 .login-content { position: relative; }
@@ -123,5 +123,5 @@ onShow(restore)
 .demo-accounts .mobile-choice { flex: 1 1 178px; }
 .login-links { display: flex; justify-content: space-between; gap: 12px; margin-top: 12px; }
 .login-links .mobile-link { margin: 0; }
-@media (max-width: 350px) { .login-mascot { width: 105px; } .login-welcome h1 { font-size: 22px; } }
+@media (max-width: 350px) { .login-mascot { width: 105px; } .login-welcome .mobile-title { font-size: 22px; } }
 </style>

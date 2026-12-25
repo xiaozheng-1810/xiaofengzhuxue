@@ -131,7 +131,7 @@ onLoad((query) => {
         <img :src="beeIcon" class="mobile-icon" width="34" height="34" alt="">
         <text>小蜂助学</text>
       </view>
-      <h1>{{ revise ? '补交资格资料' : type === 'STUDENT' ? '学生注册' : '用工单位入驻' }}</h1>
+      <h1 class="mobile-title">{{ revise ? '补交资格资料' : type === 'STUDENT' ? '学生注册' : '用工单位入驻' }}</h1>
     </view>
     <main class="mobile-content">
       <view v-if="finished" class="mobile-card" role="status">
