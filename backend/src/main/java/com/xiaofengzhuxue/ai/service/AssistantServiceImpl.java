@@ -16,6 +16,7 @@ import java.util.concurrent.*;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
@@ -43,17 +44,22 @@ public class AssistantServiceImpl implements AssistantService {
     private final PolicyService policies;
     private final Clock clock;
     private final ObjectMapper json;
+    private final Duration localStreamTimeout;
     private final ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor();
     private final Semaphore permits = new Semaphore(12);
 
     public AssistantServiceImpl(AiChannels channels, AiModels models, ChatRecords records,
-                                PolicyService policies, Clock clock, ObjectMapper json) {
+                                PolicyService policies, Clock clock, ObjectMapper json,
+                                @Value("${app.ai.local-stream-timeout-seconds:20}") long localStreamTimeoutSeconds) {
         this.channels = channels;
         this.models = models;
         this.records = records;
         this.policies = policies;
         this.clock = clock;
         this.json = json;
+        if (localStreamTimeoutSeconds < 1 || localStreamTimeoutSeconds > 30)
+            throw new IllegalArgumentException("Local stream timeout must be between 1 and 30 seconds");
+        this.localStreamTimeout = Duration.ofSeconds(localStreamTimeoutSeconds);
     }
 
     @PreDestroy
@@ -63,7 +69,7 @@ public class AssistantServiceImpl implements AssistantService {
     public SseEmitter ask(SessionPrincipal actor, Question request) throws IOException {
         boolean rejected = RESTRICTED.matcher(request.question().replaceAll("\\s", "")).find();
         Turn turn = records.begin(actor, request, rejected);
-        var emitter = new SseEmitter(30000L);
+        var emitter = new SseEmitter(45000L);
         var reply = new Reply(turn, emitter);
         reply.send("meta", Map.of("answerId", Long.toString(turn.id()), "conversationId",
                 Long.toString(turn.conversation()), "traceId", turn.trace()));
@@ -150,7 +156,8 @@ public class AssistantServiceImpl implements AssistantService {
                 .append(String.join(",", hits.ids().stream().map(id -> "REF" + id).toList()))
                 .append("，制度问题无依据则只写 NONE；普通聊天首行可写 GENERAL。");
         var prompt = new Prompt(List.of(new SystemMessage(instructions), new UserMessage(input.toString())), options);
-        var stream = models.chat(channel).stream(prompt).timeout(Duration.ofSeconds(7));
+        var stream = models.chat(channel).stream(prompt)
+                .timeout(channel == Channel.LOCAL ? localStreamTimeout : Duration.ofSeconds(7));
         var header = new StringBuilder();
         var selected = new ArrayList<Chunk>();
         boolean headerParsed = false;

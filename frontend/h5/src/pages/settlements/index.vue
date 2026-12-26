@@ -127,10 +127,10 @@ useH5PageQuery('/pages/settlements/index', query => {
       <p v-else-if="employer && !appeals.length && !error" role="status">暂无待核实申诉</p>
       <p v-else-if="!employer && !items.length && !error" role="status">本月暂无已公示的结算</p>
       <view v-for="item in items" :key="item.statementId" class="mobile-card mobile-stack">
-        <h2>{{ item.month }} 月结单</h2>
+        <h2 class="mobile-card-title">{{ item.month }} 月结单</h2>
         <p><strong>{{ item.totals.amount }} 元</strong> · 计薪 {{ item.totals.payableMinutes }} 分钟</p>
         <view v-for="part in portions(item)" :key="part.key" class="mobile-subsection">
-          <h3>{{ part.label }} · {{ settlementLabels[part.status] }}</h3>
+          <h3 class="mobile-card-subtitle">{{ part.label }} · {{ settlementLabels[part.status] }}</h3>
           <p v-if="part.publication" class="mobile-hint">申诉截止 {{ timeLabel(part.publication.appealDeadlineAt) }}（北京时间）</p>
           <view v-for="line in part.lines" :key="line.lineId" class="mobile-subsection">
             <strong>{{ line.postTitle }}</strong>
@@ -145,7 +145,7 @@ useH5PageQuery('/pages/settlements/index', query => {
         </view>
       </view>
       <view v-if="appeals.length" class="mobile-card mobile-stack">
-        <h2>结算申诉</h2>
+        <h2 class="mobile-card-title">结算申诉</h2>
         <view v-for="appeal in appeals" :key="appeal.appealId" class="mobile-subsection">
           <p class="mobile-status">{{ appealLabels[appeal.status] }}</p>
           <p v-if="employer">结算明细 {{ appeal.lineId }} · {{ timeLabel(appeal.submittedAt) }}</p>

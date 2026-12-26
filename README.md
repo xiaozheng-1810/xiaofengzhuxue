@@ -15,8 +15,8 @@
 
 ### 小蜂问答
 
-1. 从运行环境注入 `DEEPSEEK_API_KEY`，默认远程模型为 `deepseek-flash`。在运行 Ollama 的主机执行 `ollama pull qwen3-embedding:0.6b`。两条通道都使用本地文本向量服务，默认维度 1024。Compose 环境通过 `http://host.docker.internal:11434` 访问，直接运行 Java 时默认连接 `http://127.0.0.1:11434`。可通过 `OLLAMA_BASE_URL` 调整。
-2. 需要备用通道时，准备 `ollama pull qwen3.5:4b`，设置 `OLLAMA_CHAT_ENABLED=true` 再启动后端。演示前检查向量模型和对话模型已加载。
+1. 从运行环境注入 `DEEPSEEK_API_KEY`，默认远程模型为 `deepseek-flash`。在运行 Ollama 的主机执行 `ollama pull qwen3-embedding:0.6b`。两条通道都使用本地文本向量服务，默认维度 1024。Compose 环境通过 `http://host.docker.internal:11434` 访问，直接运行 Java 时默认连接 `http://127.0.0.1:11434`。可通过 `OLLAMA_BASE_URL` 调整。索引构建读取超时默认 90 秒，可用 `OLLAMA_INDEX_READ_TIMEOUT_SECONDS` 设置正整数，在线检索仍使用 15 秒。较长超时有助于索引构建和模型冷启动，问答响应时延仍需实际测量。
+2. 需要备用通道时，准备 `ollama pull qwen3.5:4b`，设置 `OLLAMA_CHAT_ENABLED=true` 再启动后端。演示前检查向量模型和对话模型已加载。本地通道的流式等待默认 20 秒，可通过 `OLLAMA_LOCAL_STREAM_TIMEOUT_SECONDS` 在 1 至 30 秒内调整。备用通道实际响应可能超过性能目标，需按部署环境测量。
 3. 使用中心账号进入「制度资料」，上传[示例原文](开发文档/勤工助学演示制度.md)，编号填 `DEMO-WORK-STUDY`，设置版本和生效日。核对切片后发布，勾选所需通道，重建索引并刷新进度。更换制度时使用同一编号上传新版本，生效后重新构建索引。
 4. 管理员可切换优先通道或关闭问答。学生仍可从「小蜂」直接查询已确认工时，所有登录用户可查制度原文。
 

@@ -71,12 +71,12 @@ onShow(restore)
           <h1 class="mobile-title">你好，欢迎回来</h1>
           <p>找到适合你的岗位，记录每一份努力。</p>
         </view>
-        <img :src="beeAssistant" class="login-mascot" alt="小蜂助手">
+        <image :src="beeAssistant" class="login-mascot" mode="aspectFit" aria-label="小蜂助手" />
       </view>
     </view>
     <main class="mobile-content login-content">
       <NativeForm class="mobile-card login-card" @submit.prevent="login">
-        <view class="login-card-heading"><h2>登录账号</h2><text>学生 / 用工单位</text></view>
+        <view class="login-card-heading"><h2 class="mobile-card-title">登录账号</h2><text>学生 / 用工单位</text></view>
         <view v-if="demoMode" class="mobile-field">
           <text>本地演示 · 数据仅保存在当前运行期间</text>
           <view class="demo-accounts">
@@ -107,21 +107,24 @@ onShow(restore)
 <style scoped>
 .login-page { background: #f3f7f3; }
 .login-hero { padding: calc(26px + env(safe-area-inset-top)) max(24px, calc((100vw - 450px) / 2)) 28px; color: #f7fbf5; background: radial-gradient(ellipse at 78% 75%, #28695c 0%, #174740 70%); }
+/* #ifdef MP-WEIXIN */
+.login-hero { padding-top: 98px; }
+/* #endif */
 .login-brand { font-size: 18px; letter-spacing: .03em; }
 .login-hero-content { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 35px; }
 .login-welcome { min-width: 0; }
 .login-eyebrow { color: #d9e9df; font-size: 13px; }
 .login-welcome .mobile-title { margin: 10px 0; font-size: 25px; line-height: 1.3; }
 .login-welcome p { max-width: 200px; margin: 0; color: #d9e9df; font-size: 14px; line-height: 1.7; }
-.login-mascot { width: clamp(112px, 33vw, 155px); height: auto; flex: none; filter: drop-shadow(0 10px 12px rgb(8 33 29 / 22%)); }
+.login-mascot { width: clamp(112px, 33vw, 155px); height: clamp(112px, 33vw, 155px); flex: none; filter: drop-shadow(0 10px 12px rgb(8 33 29 / 22%)); }
 .login-content { position: relative; }
 .login-card { padding: 24px; border-radius: 18px; box-shadow: 0 14px 36px rgb(23 56 66 / 9%); }
 .login-card-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 22px; }
-.login-card-heading h2 { margin: 0; font-size: 20px; }
+.login-card-heading .mobile-card-title { margin: 0; font-size: 20px; }
 .login-card-heading text { color: #71847f; font-size: 12px; }
 .demo-accounts { display: flex; flex-wrap: wrap; gap: 12px; }
 .demo-accounts .mobile-choice { flex: 1 1 178px; }
 .login-links { display: flex; justify-content: space-between; gap: 12px; margin-top: 12px; }
 .login-links .mobile-link { margin: 0; }
-@media (max-width: 350px) { .login-mascot { width: 105px; } .login-welcome .mobile-title { font-size: 22px; } }
+@media (max-width: 350px) { .login-mascot { width: 105px; height: 105px; } .login-welcome .mobile-title { font-size: 22px; } }
 </style>

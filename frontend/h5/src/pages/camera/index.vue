@@ -230,7 +230,7 @@ onBeforeUnmount(() => {
       <NativeActionButton v-if="demo && attendance" class="mobile-link" :disabled="sending" @click="missCheckout">签到后模拟漏签退并补报</NativeActionButton>
       <p v-if="matchBusy" role="status">正在匹配排班</p>
       <view v-if="attendance && candidates.length" class="mobile-card mobile-stack">
-        <h2>选择班次</h2>
+        <h2 class="mobile-card-title">选择班次</h2>
         <label v-for="item in candidates" :key="item.assignmentId" class="camera-candidate">
           <radio :checked="selectedId === item.assignmentId"
             :disabled="!!submitted" @click="selectedId = item.assignmentId" />
@@ -267,6 +267,10 @@ p { color: #405954; overflow-wrap: anywhere; }
 }
 .camera-actions { margin-top: 15px; }
 .camera-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
   width: 100%;
   min-height: 44px;
   padding: 8px 12px;

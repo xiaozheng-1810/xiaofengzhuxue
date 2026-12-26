@@ -3,6 +3,7 @@ import StudentNav from '../../components/StudentNav.vue'
 import { onShow } from '@dcloudio/uni-app'
 import { ApiError, downloadQualificationProof, errorMessage, myQualification, isDemoMode, request,
   qualificationLabels, signOut, type Qualification } from '@xiaofeng/api'
+import { timeLabel } from '@xiaofeng/api/recruitment'
 import { ref } from 'vue'
 import { NativeActionButton } from '../../components/nativeControls'
 
@@ -72,7 +73,7 @@ onShow(load)
         <p v-if="error" class="mobile-error" role="alert">{{ error }}</p>
         <NativeActionButton v-if="error" class="mobile-link" @click="load">重试</NativeActionButton>
         <template v-if="application">
-          <h2>{{ application.student?.fullName ?? application.employer?.unitName }}</h2>
+          <h2 class="mobile-card-title">{{ application.student?.fullName ?? application.employer?.unitName }}</h2>
           <p class="mobile-status">{{ qualificationLabels[application.status] }}</p>
           <view v-if="demo && application.status === 'PENDING'" class="mobile-actions">
             <NativeActionButton class="mobile-choice" :disabled="loading" @click="simulate('RETURN')">模拟退回</NativeActionButton>
@@ -80,12 +81,12 @@ onShow(load)
           </view>
           <p v-if="application.reviewReason">{{ application.reviewReason }}</p>
           <NativeActionButton v-if="application.employer?.hasProof" class="mobile-link" @click="download">下载经营证明</NativeActionButton>
-          <h3>审核历史</h3>
+          <h3 class="mobile-card-subtitle">审核历史</h3>
           <ol class="mobile-history">
-            <li v-for="(event, index) in application.history" :key="index">
+            <li v-for="(event, index) in application.history" :key="index" class="mobile-history-item">
               <strong>{{ qualificationLabels[event.status] }}</strong>
-              <time :datetime="event.at">{{ event.at.slice(0, 16).replace('T', ' ') }}</time>
-              <p v-if="event.reason">{{ event.reason }}</p>
+              <time :datetime="event.at" class="mobile-history-time">{{ timeLabel(event.at) }}</time>
+              <p v-if="event.reason" class="mobile-history-reason">{{ event.reason }}</p>
             </li>
           </ol>
           <navigator v-if="application.status === 'RETURNED'" class="mobile-primary"

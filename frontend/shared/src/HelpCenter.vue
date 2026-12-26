@@ -12,6 +12,9 @@ import bee from '../brand/bee-assistant.webp'
 const props = defineProps<{ mobile?: boolean; copy?: (value:string) => Promise<void>; actor: SessionUser; report: (failure: unknown) => string }>()
 const emit = defineEmits<{ (e:'back'):void; (e: 'visit', type: Action['type'], id?: string): void }>()
 const student = props.actor.roles.includes('STUDENT')
+function displayExcerpt(value: string) {
+  return value.replace(/^\s*#{1,6}\s+/gm, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+}
 const employerCan = (resource: string) => props.actor.roles.includes('EMPLOYER') && props.actor.permissions.includes('employer.' + resource)
 const month = ref(businessMonth())
 const demo = isDemoMode()
@@ -272,7 +275,7 @@ onMounted(() => loadDocs())
                       {{ source.title }} · {{ source.articleNo }} · {{ source.version }} ›
                     </Btn>
                     <div v-if="turn.selectedSource === source.chunkId" class="excerpt">
-                      {{ source.excerpt }}
+                      {{ displayExcerpt(source.excerpt) }}
                       <a :href="source.originalPath" target="_blank" rel="noopener noreferrer">查看原文 · {{ source.effectiveDate }} 生效</a>
                     </div>
                   </div>

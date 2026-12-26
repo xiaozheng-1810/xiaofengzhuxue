@@ -26,6 +26,7 @@ const error = ref('')
 const messages = ref<string[]>([])
 const page = ref(1)
 const total = ref(0)
+const filtersOpen = ref(false)
 let sequence = 0
 
 async function load() {
@@ -130,7 +131,7 @@ onShow(async () => {
       <template v-if="selected">
         <NativeActionButton class="mobile-link" @click="selected = undefined">返回岗位列表</NativeActionButton>
         <view class="mobile-card mobile-stack">
-          <h2>{{ selected.title }}</h2>
+          <h2 class="mobile-card-title">{{ selected.title }}</h2>
           <p>{{ selected.unitName }} · {{ selected.location.name }}</p>
           <p>{{ selected.location.address }}</p>
           <p><strong>{{ selected.hourlyRate }} 元/小时</strong></p>
@@ -140,7 +141,7 @@ onShow(async () => {
           <p v-if="selected.subsidy">每班补贴 {{ selected.subsidy.amount }} 元 · {{ subsidyRule(selected.subsidy) }}</p>
         </view>
         <view v-for="item in selected.shifts" :key="item.shiftId" class="mobile-card mobile-stack">
-          <h3>{{ timeLabel(item.startAt) }} 至 {{ timeLabel(item.endAt) }}</h3>
+          <h3 class="mobile-card-subtitle">{{ timeLabel(item.startAt) }} 至 {{ timeLabel(item.endAt) }}</h3>
           <p class="mobile-hint">截止 {{ timeLabel(item.applicationDeadlineAt) }} · 名额 {{ item.capacity }} · 空缺 {{ item.remainingSeats }}</p>
           <NativeActionButton v-if="item.admission === 'APPLY'" class="mobile-choice"
             :class="{ chosen: selectedIds.includes(item.shiftId) }" :aria-pressed="selectedIds.includes(item.shiftId)" @click="toggle(item)">
@@ -158,10 +159,13 @@ onShow(async () => {
       </template>
       <template v-else>
         <NativeForm class="mobile-card mobile-stack jobs-search" @submit.prevent="page = 1; load()">
-          <h2>寻找岗位</h2>
+          <h2 class="mobile-card-title">寻找岗位</h2>
           <view class="mobile-field"><text>岗位关键词</text><NativeTextInput v-model="keyword" aria-label="岗位关键词" class="mobile-input" maxlength="160" /></view>
-          <details class="jobs-filters">
-          <summary>筛选类别、地点和时间</summary>
+          <view class="jobs-filters">
+          <NativeActionButton class="filters-toggle" :aria-expanded="filtersOpen" @click="filtersOpen = !filtersOpen">
+            {{ filtersOpen ? '收起筛选' : '筛选类别、地点和时间' }} {{ filtersOpen ? '⌃' : '⌄' }}
+          </NativeActionButton>
+          <view v-if="filtersOpen">
           <view class="mobile-field"><text>岗位类别</text>
           <!-- #ifdef H5 -->
           <select v-model="category" aria-label="岗位类别" class="mobile-input">
@@ -188,11 +192,12 @@ onShow(async () => {
           <view class="mobile-field"><text>结束日期与时间（北京时间）</text>
             <NativeTextInput v-model="to" type="datetime-local" aria-label="结束日期与时间" class="mobile-input" />
           </view>
-          </details>
+          </view>
+          </view>
           <NativeActionButton class="mobile-primary" type="submit">查询岗位</NativeActionButton>
         </NativeForm>
         <view v-for="item in items" :key="item.postId" class="mobile-card mobile-stack job-card">
-          <h2>{{ item.title }}</h2>
+          <h2 class="mobile-card-title">{{ item.title }}</h2>
           <p>{{ item.unitName }} · {{ item.location.name }}</p>
           <p>{{ item.hourlyRate }} 元/小时</p>
           <NativeActionButton class="mobile-choice" @click="open(item.postId)">查看岗位详情</NativeActionButton>
@@ -213,11 +218,10 @@ onShow(async () => {
 .jobs-header .mobile-title { margin-top: 7px; }
 .jobs-intro { display: block; margin-top: 7px; color: #d9e9df; font-size: 13px; }
 .jobs-mascot { width: 84px; height: 84px; object-fit: contain; flex: none; }
-.jobs-search h2 { margin-bottom: 16px; }
+.jobs-search .mobile-card-title { margin-bottom: 16px; }
 .jobs-filters { margin: 0 0 16px; }
-.jobs-filters summary { padding: 8px 0; color: #12655f; font-size: 14px; cursor: pointer; }
-.jobs-filters[open] summary { margin-bottom: 12px; }
-.job-card h2 { margin-bottom: 8px; }
+.filters-toggle { display: block; padding: 8px 0; color: #12655f; font-size: 14px; cursor: pointer; }
+.job-card .mobile-card-title { margin-bottom: 8px; }
 .job-card p { color: #546b67; }
 .job-card p:nth-of-type(2) { color: #12655f; font-weight: 700; }
 </style>

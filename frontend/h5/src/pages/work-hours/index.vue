@@ -113,7 +113,7 @@ useH5PageQuery('/pages/work-hours/index', query => {
         <NativeActionButton class="mobile-primary" type="submit">查询工时</NativeActionButton>
       </NativeForm>
       <section v-if="summary" class="mobile-card mobile-stack">
-        <h2>{{ summary.month }} 已确认工时</h2>
+        <h2 class="mobile-card-title">{{ summary.month }} 已确认工时</h2>
         <p>{{ summary.confirmedMinutes }} 分钟</p>
       </section>
       <p v-if="summaryError" class="mobile-error" role="alert">{{ summaryError }}</p>
@@ -122,7 +122,7 @@ useH5PageQuery('/pages/work-hours/index', query => {
       <p v-if="loading" role="status">正在读取工时</p>
       <p v-else-if="!items.length && !error" role="status">暂无工时记录</p>
       <view v-for="item in items" :key="item.workHoursId" class="mobile-card mobile-stack">
-        <h2>{{ item.month }} · 班次 {{ item.shiftId }}</h2>
+        <h2 class="mobile-card-title">{{ item.month }} · 班次 {{ item.shiftId }}</h2>
         <p class="mobile-status">{{ workLabels[item.status] }}</p>
         <p>班内 {{ item.inShiftMinutes }} 分钟 · 额外 {{ item.extraMinutes }} 分钟</p>
         <p v-if="item.finalPayableMinutes !== undefined">计薪 {{ item.finalPayableMinutes }} 分钟</p>

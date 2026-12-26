@@ -15,5 +15,6 @@ function activate() {
 </template>
 <style scoped>
 button { background: transparent; color: inherit; font: inherit; line-height: 1.5; padding: 8px; }
+button[disabled] { background: transparent; color: inherit; opacity: .55; }
 button::after { border: none; }
 </style>

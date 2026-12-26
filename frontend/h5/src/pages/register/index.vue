@@ -135,7 +135,7 @@ onLoad((query) => {
     </view>
     <main class="mobile-content">
       <view v-if="finished" class="mobile-card" role="status">
-        <h2>申请已提交</h2>
+        <h2 class="mobile-card-title">申请已提交</h2>
         <p>{{ demo ? '选择学生演示账号登录，模拟审核通过或退回。' : '请登录查看审核进度。' }}</p>
         <navigator class="mobile-primary" url="/pages/login/index" open-type="redirect">前往登录</navigator>
       </view>

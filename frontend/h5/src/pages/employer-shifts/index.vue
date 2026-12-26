@@ -169,7 +169,7 @@ useH5PageQuery('/pages/employer-shifts/index', query => {
       <template v-if="!selected">
         <navigator v-if="todo" class="mobile-link" url="/pages/employer-shifts/index" open-type="redirect">查看全部班次</navigator>
         <view v-for="shift in shifts" :key="shift.shiftId" class="mobile-card mobile-stack">
-          <h2>{{ timeLabel(shift.startAt) }} 至 {{ timeLabel(shift.endAt) }}</h2>
+          <h2 class="mobile-card-title">{{ timeLabel(shift.startAt) }} 至 {{ timeLabel(shift.endAt) }}</h2>
           <p>班次 {{ shift.shiftId }} · 空缺 {{ shift.remainingSeats }}</p>
           <NativeActionButton class="mobile-choice" @click="open(shift)">查看班次</NativeActionButton>
         </view>
@@ -185,11 +185,11 @@ useH5PageQuery('/pages/employer-shifts/index', query => {
       <template v-else>
         <NativeActionButton class="mobile-link" @click="focused = ''; selected = undefined; action = undefined; load()">返回班次列表</NativeActionButton>
         <view v-if="!loading && (!error || !todo || action)" class="mobile-card mobile-stack">
-          <h2>班次 {{ selected.shiftId }}</h2>
+          <h2 class="mobile-card-title">班次 {{ selected.shiftId }}</h2>
           <p>{{ timeLabel(selected.startAt) }} 至 {{ timeLabel(selected.endAt) }} · 空缺 {{ selected.remainingSeats }}</p>
           <NativeActionButton v-if="!todo && selected.status === 'OPEN'" class="mobile-choice" @click="begin('cancel',selected.shiftId)">整班取消</NativeActionButton>
           <template v-if="!todo || todo === 'APPLICATION' || todo === 'WAITLIST'">
-          <h3>报名与候补</h3>
+          <h3 class="mobile-card-subtitle">报名与候补</h3>
           <p v-if="!candidates.length">暂无报名</p>
           <view v-for="item in candidates" :key="item.applicationId" class="mobile-subsection">
             <p>{{ item.student?.displayName }} · {{ labels[item.status] }}{{ item.hasTimeConflict ? ' · 时间冲突' : '' }}</p>
@@ -201,7 +201,7 @@ useH5PageQuery('/pages/employer-shifts/index', query => {
           </view>
           </template>
           <template v-if="!todo">
-          <h3>排班与请假</h3>
+          <h3 class="mobile-card-subtitle">排班与请假</h3>
           <p v-if="!roster.length">暂无录用</p>
           <view v-for="item in roster" :key="item.assignmentId" class="mobile-subsection">
             <p>{{ item.displayName }} · {{ labels[item.status] }}</p>
@@ -216,7 +216,7 @@ useH5PageQuery('/pages/employer-shifts/index', query => {
             </view>
           </view>
           <template v-if="!todo || todo === 'SHIFT_CHANGE'">
-          <h3>调班答复</h3>
+          <h3 class="mobile-card-subtitle">调班答复</h3>
           <p v-if="!changes.length">暂无调班请求</p>
           <view v-for="change in changes" :key="change.requestId" class="mobile-subsection">
             <p>{{ timeLabel(change.fromShift.startAt) }} → {{ timeLabel(change.toShift.startAt) }}</p>
@@ -224,7 +224,7 @@ useH5PageQuery('/pages/employer-shifts/index', query => {
           </view>
           </template>
           <template v-if="!todo">
-          <h3>现场考勤</h3>
+          <h3 class="mobile-card-subtitle">现场考勤</h3>
           <p v-if="!attendance.length">暂无考勤</p>
           <view v-for="item in attendance" :key="item.assignmentId" class="mobile-subsection">
             <p>{{ item.displayName }} · {{ attendanceLabels[item.status] }}</p>
@@ -247,7 +247,7 @@ useH5PageQuery('/pages/employer-shifts/index', query => {
           </view>
         </view>
         <view v-if="action" class="mobile-card mobile-stack">
-          <h2>{{ action.type === 'cancel' ? '整班取消' : action.type === 'move' ? '发起调班' : action.type === 'noShow' ? '确认未到岗' : '驳回补报' }}</h2>
+          <h2 class="mobile-card-title">{{ action.type === 'cancel' ? '整班取消' : action.type === 'move' ? '发起调班' : action.type === 'noShow' ? '确认未到岗' : '驳回补报' }}</h2>
           <view v-if="action.type === 'move'" class="mobile-field"><text>目标班次</text>
           <!-- #ifdef H5 -->
           <select v-model="destination" aria-label="目标班次" class="mobile-input">

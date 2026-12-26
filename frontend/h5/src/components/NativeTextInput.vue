@@ -18,15 +18,19 @@ function updateTime(event: Event) {
   <picker v-if="type === 'month'" mode="date" fields="month" :value="modelValue" :disabled="disabled" @change="update">
     <view>{{ modelValue || placeholder || '选择月份' }}</view>
   </picker>
-  <view v-else-if="type === 'datetime-local'">
+  <view v-else-if="type === 'datetime-local'" class="native-datetime">
     <picker mode="date" :value="modelValue.split('T')[0]" :disabled="disabled" @change="updateDate">
       <view>{{ modelValue.split('T')[0] || '选择日期' }}</view>
     </picker>
-    <picker mode="time" :value="modelValue.split('T')[1] || '00:00'" :disabled="disabled || !modelValue" @change="updateTime">
-      <view>{{ modelValue.split('T')[1] || '选择时间' }}</view>
+    <picker mode="time" :value="(modelValue.split('T')[1] || '00:00').slice(0, 5)" :disabled="disabled || !modelValue" @change="updateTime">
+      <view>{{ modelValue.split('T')[1]?.slice(0, 5) || '选择时间' }}</view>
     </picker>
   </view>
   <input v-else :value="modelValue" :type="type === 'number' ? 'number' : 'text'" :password="type === 'password'"
     :disabled="disabled" :placeholder="placeholder" :maxlength="Number(maxlength) || 140"
     @input="update" />
 </template>
+<style scoped>
+.native-datetime { display: flex; align-items: center; gap: 12px; height: 100%; }
+.native-datetime picker { flex: 1; min-width: 0; }
+</style>

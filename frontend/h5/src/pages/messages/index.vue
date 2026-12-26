@@ -88,7 +88,7 @@ onShow(load)
       <p v-if="pending" role="status">正在读取消息</p>
       <p v-else-if="!items.length && !error" role="status">暂无消息</p>
       <view v-for="row in items" :key="row.messageId" class="mobile-card mobile-stack">
-        <h2>{{ row.title }}</h2>
+        <h2 class="mobile-card-title">{{ row.title }}</h2>
         <p>{{ row.summary }}</p>
         <p class="mobile-hint">{{ timeLabel(row.createdAt) }} · {{ row.readAt ? '已读' : '未读' }}</p>
         <NativeActionButton v-if="row.target && destination(row.target)" class="mobile-choice" :disabled="!!working"

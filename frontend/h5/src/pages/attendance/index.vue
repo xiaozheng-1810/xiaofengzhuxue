@@ -79,7 +79,7 @@ useH5PageQuery('/pages/attendance/index', query => { focused.value = query.assig
       <p v-if="feedback" role="status">{{ feedback }}</p>
       <p v-if="!loading && !error && !items.length" role="status">暂无考勤记录</p>
       <view v-for="item in items" :key="item.assignmentId" class="mobile-card mobile-stack">
-        <h2>{{ timeLabel(item.startAt) }} 至 {{ timeLabel(item.endAt) }}</h2>
+        <h2 class="mobile-card-title">{{ timeLabel(item.startAt) }} 至 {{ timeLabel(item.endAt) }}</h2>
         <p class="mobile-status">{{ attendanceLabels[item.status] }}</p>
         <p v-if="item.flags.length">{{ item.flags.map(flag => attendanceLabels[flag]).join(' · ') }}</p>
         <p>签到 {{ item.checkInAt ? timeLabel(item.checkInAt) : '—' }} · 签退 {{ item.checkOutAt ? timeLabel(item.checkOutAt) : '—' }}</p>
@@ -94,7 +94,7 @@ useH5PageQuery('/pages/attendance/index', query => { focused.value = query.assig
           <NativeActionButton v-if="canMakeup(item,'CHECK_OUT')" class="mobile-choice" @click="edit(item,'CHECK_OUT')">补报签退</NativeActionButton>
         </view>
         <NativeForm v-if="editing === item.assignmentId" class="mobile-subsection" @submit.prevent="save">
-          <h3>{{ form.action === 'CHECK_IN' ? '补报签到' : '补报签退' }}</h3>
+          <h3 class="mobile-card-subtitle">{{ form.action === 'CHECK_IN' ? '补报签到' : '补报签退' }}</h3>
           <view class="mobile-field"><text>实际时间（北京时间）</text><NativeTextInput v-model="form.occurredAt" type="datetime-local" aria-label="实际时间" class="mobile-input" /></view>
           <view class="mobile-field"><text>补报原因</text><NativeTextInput v-model="form.reason" aria-label="补报原因" class="mobile-input" maxlength="1000" /></view>
           <NativeActionButton class="mobile-primary" type="submit" :disabled="saving">提交补报</NativeActionButton>

@@ -152,7 +152,7 @@ useH5PageQuery('/pages/employer-work-hours/index', query => {
       <p v-if="feedback" role="status">{{ feedback }}</p>
       <p v-if="!busy && !items.length && !cases.length && !error" role="status">{{ todo === 'OVERTIME' ? '暂无待裁定事项' : '暂无工时记录' }}</p>
       <view v-for="item in items" :key="item.workHoursId" class="mobile-card mobile-stack">
-        <h2>班次 {{ item.shiftId }} · 学生 {{ item.studentId }}</h2>
+        <h2 class="mobile-card-title">班次 {{ item.shiftId }} · 学生 {{ item.studentId }}</h2>
         <p class="mobile-status">{{ workLabels[item.status] }}</p>
         <p>班内 {{ item.inShiftMinutes }} 分钟 · 额外 {{ item.extraMinutes }} 分钟</p>
         <p v-if="item.finalPayableMinutes !== undefined">计薪 {{ item.finalPayableMinutes }} 分钟</p>
@@ -161,7 +161,7 @@ useH5PageQuery('/pages/employer-work-hours/index', query => {
           :disabled="saving" @click="review(item)">{{ item.status === 'DISPUTED' ? '处理异议' : '审核工时' }}</NativeActionButton>
         <NativeForm v-if="editing?.workHoursId === item.workHoursId" class="mobile-subsection" @submit.prevent="save">
           <view v-for="extra in (item.status === 'DISPUTED' ? [] : extras)" :key="extra.source.extraId" class="mobile-subsection">
-            <h3>额外工时 {{ timeLabel(extra.source.startAt) }} 至 {{ timeLabel(extra.source.endAt) }}</h3>
+            <h3 class="mobile-card-subtitle">额外工时 {{ timeLabel(extra.source.startAt) }} 至 {{ timeLabel(extra.source.endAt) }}</h3>
             <p>{{ extra.source.reason }}</p>
             <!-- #ifdef H5 -->
             <select v-model="extra.decision" aria-label="额外工时核实结果" class="mobile-input">
@@ -182,7 +182,7 @@ useH5PageQuery('/pages/employer-work-hours/index', query => {
             <NativeTextInput v-else v-model="extra.reason" aria-label="驳回理由" class="mobile-input" maxlength="1000" />
           </view>
           <template v-if="item.status === 'DISPUTED'">
-            <h3>修正时段（北京时间）</h3>
+            <h3 class="mobile-card-subtitle">修正时段（北京时间）</h3>
             <view v-for="(part,index) in correction" :key="index" class="mobile-subsection">
               <NativeTextInput v-model="part.startAt" type="datetime-local" aria-label="修正开始时间" class="mobile-input" />
               <NativeTextInput v-model="part.endAt" type="datetime-local" aria-label="修正结束时间" class="mobile-input" />
@@ -195,7 +195,7 @@ useH5PageQuery('/pages/employer-work-hours/index', query => {
         </NativeForm>
       </view>
       <view v-if="cases.length" class="mobile-card mobile-stack">
-        <h2>超额计薪裁定</h2>
+        <h2 class="mobile-card-title">超额计薪裁定</h2>
         <view v-for="row in cases" :key="row.caseId" class="mobile-subsection">
           <p>学生 {{ row.studentId }} · 本月上限 {{ row.limitMinutes }} 分钟</p>
           <p>{{ row.status === 'PENDING' ? '待裁定' : '已提交' }}</p>
@@ -203,7 +203,7 @@ useH5PageQuery('/pages/employer-work-hours/index', query => {
           <p v-else v-for="part in row.items" :key="part.workHoursId" class="mobile-hint">班次 {{ part.shiftId }} · 实绩 {{ part.verifiedMinutes }} 分钟 · 计薪 {{ part.payableMinutes }} 分钟</p>
           <NativeForm v-if="currentCase?.caseId === row.caseId" class="mobile-subsection" @submit.prevent="saveOvertime">
             <view v-for="(item,index) in declarations" :key="item.id" class="mobile-subsection">
-              <h3>工时 {{ item.id }} · 核实 {{ row.items[index]?.verifiedMinutes }} 分钟</h3>
+              <h3 class="mobile-card-subtitle">工时 {{ item.id }} · 核实 {{ row.items[index]?.verifiedMinutes }} 分钟</h3>
               <view class="mobile-field"><text>最终计薪分钟</text><NativeTextInput v-model="item.payable" type="number" min="0" class="mobile-input" aria-label="最终计薪分钟" /></view>
               <view class="mobile-field"><text>批准超额分钟</text><NativeTextInput v-model="item.approved" type="number" min="0" class="mobile-input" aria-label="批准超额分钟" /></view>
               <view class="mobile-field"><text>制度依据</text><NativeTextInput v-model="item.basis" class="mobile-input" aria-label="制度依据" maxlength="1000" /></view>

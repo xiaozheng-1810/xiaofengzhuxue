@@ -140,16 +140,16 @@ public class AiChannels {
 
     private void publish(Build build) throws IOException {
         var rows = corpus();
-        if (!Arrays.equals(build.corpus(), digest(rows)) || models.embeddings.dimensions() != models.dimension) {
+        if (!Arrays.equals(build.corpus(), digest(rows)) || models.indexEmbeddings.dimensions() != models.dimension) {
             throw new IllegalStateException("语料或向量维度已变化");
         }
-        var store = SimpleVectorStore.builder(models.embeddings).build();
+        var store = SimpleVectorStore.builder(models.indexEmbeddings).build();
         store.add(rows.stream().map(row -> new Document(Long.toString(row.id()), row.content(), Map.of())).toList());
         String key = "indexes/" + UUID.randomUUID() + ".json";
         Path target = files.resolve(key);
         Files.createDirectories(target.getParent());
         store.save(target.toFile());
-        var verified = SimpleVectorStore.builder(models.embeddings).build();
+        var verified = SimpleVectorStore.builder(models.indexEmbeddings).build();
         verified.load(target.toFile());
         byte[] checksum = sha().digest(Files.readAllBytes(target));
         tx.executeWithoutResult(status -> {

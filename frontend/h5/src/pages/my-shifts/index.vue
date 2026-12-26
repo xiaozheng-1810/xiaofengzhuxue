@@ -103,7 +103,7 @@ useH5PageQuery('/pages/my-shifts/index', query => {
   <view class="mobile-page">
     <view class="mobile-header"><h1 class="mobile-title">我的班次</h1></view><StudentNav />
     <main class="mobile-content">
-      <h2 v-if="todo">{{ todoLabels[todo] }}</h2>
+      <h2 class="mobile-card-title" v-if="todo">{{ todoLabels[todo] }}</h2>
       <NativeActionButton v-if="focused || todo" class="mobile-link mobile-stack" @click="focused = undefined; todo = undefined; page = 1; load()">查看全部班次</NativeActionButton>
       <view v-else class="mobile-actions mobile-stack">
         <NativeActionButton v-for="item in tabs" :key="item.value" class="mobile-choice"
@@ -115,12 +115,12 @@ useH5PageQuery('/pages/my-shifts/index', query => {
       <p v-if="busy" role="status">正在读取班次</p>
       <p v-else-if="!error && !items.length && !invitations.length && !changes.length" role="status">当前没有此类班次</p>
       <view v-for="invite in invitations" :key="invite.invitationId" class="mobile-card mobile-stack">
-        <h2>班次 {{ invite.shiftId }} · 补位邀请</h2>
+        <h2 class="mobile-card-title">班次 {{ invite.shiftId }} · 补位邀请</h2>
         <p>答复截止 {{ timeLabel(invite.expiresAt) }}</p>
         <navigator class="mobile-primary" :url="'/pages/my-shifts/index?shiftId=' + invite.shiftId + '&applicationId=' + invite.applicationId">查看班次并答复</navigator>
       </view>
       <view v-for="change in changes" :key="change.requestId" class="mobile-card mobile-stack">
-        <h2>调班请求</h2>
+        <h2 class="mobile-card-title">调班请求</h2>
         <p>原班 {{ timeLabel(change.fromShift.startAt) }} 至 {{ timeLabel(change.fromShift.endAt) }}</p>
         <p>目标 {{ timeLabel(change.toShift.startAt) }} 至 {{ timeLabel(change.toShift.endAt) }}</p>
         <p v-if="change.reason">{{ change.reason }}</p>
@@ -131,7 +131,7 @@ useH5PageQuery('/pages/my-shifts/index', query => {
         </view>
       </view>
       <view v-for="item in items" :key="item.application.applicationId" class="mobile-card mobile-stack">
-        <h2>{{ item.postTitle }}</h2>
+        <h2 class="mobile-card-title">{{ item.postTitle }}</h2>
         <p>{{ timeLabel(item.shift.startAt) }} 至 {{ timeLabel(item.shift.endAt) }}</p>
         <p>{{ item.location.name }} · {{ item.location.address }}</p>
         <p class="mobile-status">{{ statusNames[item.assignment?.status ?? item.application.status] }}</p>
