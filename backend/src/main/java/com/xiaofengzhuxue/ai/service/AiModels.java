@@ -61,7 +61,7 @@ public class AiModels {
     private static OpenAiChatModel model(OpenAiApi api, String name, boolean remote) {
         var options = OpenAiChatOptions.builder().model(name).internalToolExecutionEnabled(false).maxTokens(450);
         if (remote) options.extraBody(Map.of("thinking", Map.of("type", "disabled")));
-        else options.reasoningEffort("none");
+        else options.reasoningEffort("none").temperature(0.0);
         return OpenAiChatModel.builder().openAiApi(api).defaultOptions(options.build())
                 .retryTemplate(RetryTemplate.builder().maxAttempts(1).build()).build();
     }
