@@ -1,5 +1,6 @@
-# xiaofengzhuxue
-小蜂助学
+# 小蜂助学
+
+毕业答辩候选版 V1.0。电脑后台和正式 H5 连接 Spring Boot 服务，微信开发者工具使用独立的内存样例。参见[答辩演示脚本](开发文档/答辩演示脚本.md)、[当前工作状态](开发文档/当前工作状态.md)和[收尾任务清单](开发文档/收尾任务清单.md)。
 
 ## 第一轮开发
 
@@ -53,11 +54,17 @@ HTTPS 默认端口为 8443。MySQL 使用 Compose 命名卷保留数据。排查
 
 ## 本地开发
 
-微信小程序的业务使用前端模拟数据。运行 `pnpm --dir frontend --filter @xiaofeng/h5 build:mp-weixin`，在微信开发者工具导入 `frontend/h5/dist/build/mp-weixin`，选择测试号或无 AppID 模式。登录页提供学生和用工方演示账号，密码均为 `123456`。数据保存在运行内存，重新启动后重置。
+### 微信模拟演示
+
+首次运行先执行 `pnpm --dir frontend install --frozen-lockfile`。微信小程序的业务使用前端模拟数据。运行 `pnpm --dir frontend --filter @xiaofeng/h5 build:mp-weixin`，在微信开发者工具导入 `frontend/h5/dist/build/mp-weixin`，选择测试号或无 AppID 模式。登录页提供学生和用工方演示账号，密码均为 `123456`。数据保存在运行内存，重新启动后重置。
 
 制度问答使用真实 DeepSeek。单独打开终端，在已设置 `DEEPSEEK_API_KEY` 的环境中执行 `pnpm --dir frontend --filter @xiaofeng/h5 demo:ai`，演练期间保持运行。Node.js 24 辅助进程只监听本机 `127.0.0.1:5176`。微信开发者工具本机调试时需允许访问本地 HTTP 地址。手机上的回环地址无法访问电脑。浏览器模拟预览使用 `http://127.0.0.1:5174/h5/`。不要把密钥放入 VITE 变量或客户端。
 
 在同一窗口从首页切换学生和用工方，可从报名演练到查看月结申诉裁定，也可演练注册补交、候补、请假、调班、漏签退补报、工时异议和额外计薪。基础样例为 180 分钟、时薪 20 元，中心复核与维持原金额的裁定由前端模拟。模型不可用时可查阅本地制度。浏览器预览可设置 `VITE_DEMO_MODE=true` 后启动 H5。[演练步骤和验收范围](开发文档/第四轮验收.md)
+
+在仓库根目录运行 `node --test frontend/h5/tests/*.test.*` 可离线检查小程序传输、模拟业务和问答校验。修改问答辅助脚本后需重启 `demo:ai` 进程。
+
+### 正式应用本地开发
 
 使用 JDK 21、Maven、MySQL 8.0、Node.js 24.15 和 pnpm 12.18。预先创建 `xiaofengzhuxue` 数据库并为应用账号授予该库所需权限。在后端终端设置 `APP_DB_PASSWORD`、`APP_ADMIN_USERNAME`、`APP_ADMIN_PASSWORD`，本机 HTTP 开发设置 `APP_COOKIE_SECURE=false`。数据库默认连接 `127.0.0.1:3306`，账号为 `xiaofeng`，可用 `APP_DB_URL` 和 `APP_DB_USER` 覆盖。
 

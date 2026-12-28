@@ -1,6 +1,7 @@
 // Only for local uni-app rehearsals. Never import this module in a client bundle.
 import { createServer } from 'node:http'
 import { demoArticles, restrictedQuestion } from '../../shared/src/demoPolicy.ts'
+import { validateReply } from './demo-reply.mjs'
 
 const model = 'deepseek-flash'
 const key = process.env.DEEPSEEK_API_KEY
@@ -24,16 +25,7 @@ async function answer(question, previous, signal) {
   })
   if (!upstream.ok) throw new Error('Model unavailable')
   const result = JSON.parse((await upstream.json()).choices[0].message.content)
-  if (typeof result?.answer !== 'string' || !Array.isArray(result.articles) ||
-      !['general','policy'].includes(result.kind)) throw new Error('Invalid answer')
-  const articles = [...new Set(result.articles)]
-  if (articles.some(n => !Number.isInteger(n) || !demoArticles[n-1])) throw new Error('Invalid source')
-  const policyTopic = /勤工助学|岗位|报名|候补|录用|排班|调班|请假|考勤|打卡|签到|签退|补卡|补报|工时|月结|工资|薪资|酬金|公示|申诉|资助|校规|学校.{0,6}(规定|制度|标准)/.test(question)
-  if (!result.answer.trim() || ((result.kind === 'policy' || policyTopic) && !articles.length) ||
-      (policyTopic && result.kind !== 'policy'))
-    return { model, kind:'policy', answer:'未查到相关规定，请咨询资助管理中心。', articles:[] }
-  if (result.kind === 'general' && articles.length) throw new Error('Invalid source for general answer')
-  return { model, kind:result.kind, answer:result.answer.trim(), articles }
+  return { model, ...validateReply(question, result) }
 }
 
 const origins = new Set(['http://127.0.0.1:5174','http://localhost:5174'])
