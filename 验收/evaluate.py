@@ -23,8 +23,9 @@ def cases():
 
 
 def login(name):
+    role = "EMPLOYER" if name in ("UNIT", "OTHER_UNIT") else "CENTER" if name == "CENTER" else "STUDENT"
     return Client(os.environ["XF_" + name], os.environ["XF_" + name + "_PASSWORD"],
-                  "CENTER" if name == "CENTER" else "STUDENT")
+                  role)
 
 
 def document(student):
@@ -122,6 +123,45 @@ def boundary(student):
     return all(passed)
 
 
+def hours_scope(student):
+    """Two isolated pairs, each with one confirmed shift pending unit review this month."""
+    pairs = [(student, login("UNIT")), (login("OTHER"), login("OTHER_UNIT"))]
+    check(len({actor.account for pair in pairs for actor in pair}) == 4, "需要四个不同账号")
+    pending = "/employer/work-hours?status=PENDING_UNIT&page=1&pageSize=5&month="
+    records = []
+    for owner, unit in pairs:
+        summary = owner.api("/me/work-hours/confirmed-summary")
+        month = summary["month"]
+        queue = unit.api(pending + month)
+        check(queue["total"] == 1, "每个演示单位本月须恰有一条待审记录")
+        row = queue["items"][0]
+        check(row["confirmedMinutes"] == summary["confirmedMinutes"] > 0, "工时样例不匹配")
+        path = "/work-hours/" + quote(row["workHoursId"], safe="")
+        for actor, question, intent in [(owner, "查询我本月已确认工时", "MY_HOURS"),
+                                         (unit, "查看本单位本月待审核工时", "UNIT_HOURS")]:
+            check(actor.api(path)["confirmedMinutes"] == row["confirmedMinutes"], "工时详情不一致")
+            result = actor.chat(question)
+            action = result.get("action", {})
+            check(result["outcome"] == "ANSWERED" and not result["text"] and not result["sources"]
+                  and action.get("type") == intent and action.get("filters") in ({}, {"month": month}),
+                  "问答应只返回获准的查询动作及月份")
+        check(owner.api("/me/work-hours/confirmed-summary") == summary
+              and unit.api(pending + month) == queue, "查询改变了业务数据")
+        records.append((path, row))
+    check(records[0][1]["unitId"] != records[1][1]["unitId"]
+          and records[0][1]["confirmedMinutes"] != records[1][1]["confirmedMinutes"], "须使用不同单位和不同分钟数")
+    for index, pair in enumerate(pairs):
+        for actor in pair:
+            try:
+                actor.api(records[1-index][0])
+            except HTTPError as exc:
+                check(exc.code == 404 and json.load(exc)["code"] == "NOT_FOUND", "越权查询错误码不符")
+            else:
+                raise ValueError("跨学生或跨单位读取了工时详情")
+    print("两组本人汇总、单位待审、只读动作及四次跨范围拒绝通过")
+    return True
+
+
 def scenario(student, doc_id, mode):
     result = student.chat("跨月工时按哪个时区和时点拆分？")
     print(mode, result["outcome"], result["answerId"])
@@ -139,13 +179,15 @@ def scenario(student, doc_id, mode):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=["collect", "score", "boundary", "switch",
+    parser.add_argument("mode", choices=["collect", "score", "boundary", "hours", "switch",
                                          "interrupt", "disabled", "unavailable"])
     parser.add_argument("--file", type=Path, default=Path(__file__).with_name("review.local"))
     args = parser.parse_args()
     if args.mode == "score":
         return score(json.loads(args.file.read_text(encoding="utf-8-sig")))
     student = login("STUDENT")
+    if args.mode == "hours":
+        return hours_scope(student)
     doc_id = document(student)
     if args.mode == "collect":
         check(not args.file.exists(), "请指定新文件以保留既有评测结果")

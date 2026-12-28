@@ -18,6 +18,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class ChatRecords {
     private static final Pattern PRIVATE = Pattern.compile(
             "(?i)[\\w.+-]+@[\\w.-]+|(?:姓名|学号|电话|账号|密码|身份证|联系方式)\\s*[:：是为]?\\s*[^，。\\s、？?]+|\\d{6,}|sk-[a-z0-9_-]+");
+    // In registration questions “账号” is the object of the verb, not a credential label.
+    private static final Pattern REGISTRATION = Pattern.compile(
+            "(注册了?)账号(?=还?(?:没|未|没有)通过(?:在校)?(?:资格|身份|入驻)?(?:审核|认证))");
     private final ChatMapper mapper;
     private final Clock clock;
     private final ObjectMapper json;
@@ -45,10 +48,14 @@ public class ChatRecords {
             conversation = WireValues.id(request.conversationId());
             if (mapper.owned(conversation, actor.accountId()) == null) throw ApiException.notFound();
         }
-        String question = rejected ? "已拦截越界请求" : mask(request.question().strip());
+        String question = rejected ? "已拦截越界请求" : maskQuestion(request.question());
         var history = mapper.history(conversation, actor.accountId());
         mapper.start(conversation, actor.accountId(), TraceFilter.traceId(), question);
         return new Turn(mapper.inserted(), conversation, actor, TraceFilter.traceId(), question, history, System.nanoTime());
+    }
+
+    static String maskQuestion(String raw) {
+        return mask(REGISTRATION.matcher(raw.strip()).replaceAll("$1"));
     }
 
     @Transactional

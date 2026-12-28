@@ -9,8 +9,18 @@ class LocalEvidenceTest {
     @Test
     void preventsLocalProtocolFromAppearingInGeneralChat() {
         assertTrue(LocalEvidence.containsControlLine("S1,S2"));
+        assertTrue(LocalEvidence.containsControlLine("请查阅对应制度（S1）。"));
         assertTrue(LocalEvidence.containsControlLine("没有相关资料。\n\nNONE"));
         assertFalse(LocalEvidence.containsControlLine("你好！需要学习建议吗？"));
+    }
+
+    @Test
+    void separatesAssumedConditionsFromQueriesAndOpenQuestions() {
+        assertTrue(LocalEvidence.asksSufficiency("完成申请就可以开始工作吗？"));
+        assertTrue(LocalEvidence.asksSufficiency("提交材料就代表审核通过了吗"));
+        assertFalse(LocalEvidence.asksSufficiency("帮我查本月已确认的工时"));
+        assertFalse(LocalEvidence.asksSufficiency("报名需要什么手续？"));
+        assertFalse(LocalEvidence.asksSufficiency("候补登记后如何查看结果？"));
     }
 
     @Test
