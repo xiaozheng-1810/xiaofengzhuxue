@@ -46,3 +46,16 @@ test('仅主动获取一次定位，拒绝、超时、不可用都保留可提�
     assert.equal(calls,1)
   }
 })
+
+test('每次新打卡使用不同 UUID，网络或服务端不确定失败保留同一请求重试',()=>{
+  const local={}
+  new Function('exports',ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText)(local)
+  const first=local.newPunchRequestId()
+  const second=local.newPunchRequestId()
+  assert.match(first,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+  assert.notEqual(first,second)
+  assert.equal(local.keepPunchAttemptForRetry(0),true)
+  assert.equal(local.keepPunchAttemptForRetry(503),true)
+  assert.equal(local.keepPunchAttemptForRetry(409),false)
+  assert.equal(local.keepPunchAttemptForRetry(404),false)
+})

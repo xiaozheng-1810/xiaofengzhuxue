@@ -20,16 +20,10 @@ public class AttendanceController {
 
     public AttendanceController(AttendanceService service) { this.service = service; }
 
-    @PostMapping("/check-ins/matches")
-    public ApiResponse<AttendanceDto.Matches> matches(@AuthenticationPrincipal SessionPrincipal actor,
-            @Valid @RequestBody AttendanceDto.Match input) {
-        return ApiResponse.ok(service.matches(actor, input));
-    }
-
-    @PostMapping("/check-ins")
-    public ApiResponse<AttendanceDto.Checked> checkIn(@AuthenticationPrincipal SessionPrincipal actor,
-            @Valid @RequestBody AttendanceDto.CheckIn input) {
-        return ApiResponse.ok(service.checkIn(actor, input));
+    @PostMapping("/me/assignments/{assignmentId}/punches")
+    public ApiResponse<AttendanceDto.Checked> punch(@AuthenticationPrincipal SessionPrincipal actor,
+            @PathVariable String assignmentId, @Valid @RequestBody AttendanceDto.Punch input) {
+        return ApiResponse.ok(service.punch(actor, assignmentId, input));
     }
 
     @GetMapping("/me/attendances")
@@ -61,6 +55,12 @@ public class AttendanceController {
     public ApiResponse<AttendanceDto.Attendance> noShow(@AuthenticationPrincipal SessionPrincipal actor,
             @PathVariable String assignmentId, @Valid @RequestBody ApplicationDto.Leave input) {
         return ApiResponse.ok(service.noShow(actor, assignmentId, input.reason()));
+    }
+
+    @PostMapping("/employer/assignments/{assignmentId}/attendance/location-review")
+    public ApiResponse<AttendanceDto.Attendance> reviewLocation(@AuthenticationPrincipal SessionPrincipal actor,
+            @PathVariable String assignmentId, @Valid @RequestBody AttendanceDto.LocationReviewInput input) {
+        return ApiResponse.ok(service.reviewLocation(actor, assignmentId, input));
     }
 
     @GetMapping("/employer/makeup-requests")

@@ -15,13 +15,16 @@ public interface AttendanceMapper {
                    v.location_id,v.name AS location_name,p.title AS post_title,st.real_name,
                    s.start_at,s.end_at,a.status AS assignment_status,c.status,
                    pin.punched_at AS check_in_at,pout.punched_at AS check_out_at,c.verified_in_at,c.verified_out_at,
-                   c.is_late AS late,c.is_early_leave AS early_leave,c.is_missing_in AS missing_in,c.is_missing_out AS missing_out
+                   c.is_late AS late,c.is_early_leave AS early_leave,c.is_missing_in AS missing_in,c.is_missing_out AS missing_out,
+                   pin.location_status AS check_in_location_status,pout.location_status AS check_out_location_status,
+                   lr.reviewed_at AS location_reviewed_at,lr.opinion AS location_review_opinion
             FROM attendance_case c JOIN shift_assignment a ON a.id=c.assignment_id
             JOIN student st ON st.id=a.student_id JOIN job_shift s ON s.id=a.shift_id
             JOIN job_post p ON p.id=s.post_id JOIN job_terms t ON t.id=a.terms_id
             JOIN work_location_version v ON v.id=t.location_version_id
             LEFT JOIN attendance_punch pin ON pin.attendance_id=c.id AND pin.action='CHECK_IN'
             LEFT JOIN attendance_punch pout ON pout.attendance_id=c.id AND pout.action='CHECK_OUT'
+            LEFT JOIN attendance_location_review lr ON lr.attendance_id=c.id
             """;
     String CASE_FILTER = """
             WHERE 1=1
@@ -35,6 +38,7 @@ public interface AttendanceMapper {
             <if test="flag == 'EARLY_LEAVE'">AND c.is_early_leave=TRUE</if>
             <if test="flag == 'MISSING_IN'">AND c.is_missing_in=TRUE</if>
             <if test="flag == 'MISSING_OUT'">AND c.is_missing_out=TRUE</if>
+            <if test="flag == 'LOCATION_ABNORMAL'">AND ((pin.location_status IS NOT NULL AND pin.location_status &lt;&gt; 'LOCATED') OR (pout.location_status IS NOT NULL AND pout.location_status &lt;&gt; 'LOCATED'))</if>
             """;
     String MAKEUP = """
             SELECT r.id,r.attendance_id,c.assignment_id,a.student_id,p.unit_id,r.action,r.occurred_at,
@@ -100,11 +104,12 @@ public interface AttendanceMapper {
     Punch punch(@Param("id") long attendanceId, @Param("action") String action);
 
     @Insert("""
-            INSERT INTO attendance_punch(attendance_id,location_id,action,punched_at)
-            VALUES(#{id},#{location},#{action},#{now})
+            INSERT INTO attendance_punch(attendance_id,location_id,location_status,action,punched_at)
+            VALUES(#{id},#{location},#{locationStatus},#{action},#{now})
             """)
-    void addPunch(@Param("id") long attendanceId,@Param("location") long location,
-                  @Param("action") String action,@Param("now") LocalDateTime occurred);
+    void addPunch(@Param("id") long attendanceId, @Param("location") Long location,
+                  @Param("locationStatus") String locationStatus,
+                  @Param("action") String action, @Param("now") LocalDateTime occurred);
 
     @Insert("""
             INSERT INTO attendance_request(student_id,request_uuid,request_sha256,punch_id)
@@ -157,4 +162,11 @@ public interface AttendanceMapper {
             """)
     int review(@Param("id") long id, @Param("next") String status,@Param("actor") long actor,
                @Param("now") LocalDateTime now,@Param("reason") String reason);
+
+    @Insert("""
+            INSERT INTO attendance_location_review(attendance_id,reviewed_by_id,reviewed_at,opinion)
+            VALUES(#{id},#{actor},#{now},#{opinion})
+            """)
+    int addLocationReview(@Param("id") long attendanceId, @Param("actor") long actor,
+                          @Param("now") LocalDateTime now, @Param("opinion") String opinion);
 }

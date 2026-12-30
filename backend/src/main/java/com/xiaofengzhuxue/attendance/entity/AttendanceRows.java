@@ -9,7 +9,9 @@ public final class AttendanceRows {
                        long postId, long locationId, String locationName, String postTitle, String realName,
                        LocalDateTime startAt, LocalDateTime endAt, String assignmentStatus, String status,
                        LocalDateTime checkInAt, LocalDateTime checkOutAt, LocalDateTime verifiedInAt, LocalDateTime verifiedOutAt,
-                       boolean late, boolean earlyLeave, boolean missingIn, boolean missingOut) {}
+                       boolean late, boolean earlyLeave, boolean missingIn, boolean missingOut,
+                       String checkInLocationStatus, String checkOutLocationStatus,
+                       LocalDateTime locationReviewedAt, String locationReviewOpinion) {}
 
     public record Punch(long id, long attendanceId, long assignmentId, String action, LocalDateTime punchedAt) {}
     public record Replay(byte[] requestSha256, long assignmentId, String action, LocalDateTime punchedAt) {}

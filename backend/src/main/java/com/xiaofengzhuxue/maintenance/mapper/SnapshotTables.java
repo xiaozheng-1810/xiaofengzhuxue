@@ -24,7 +24,7 @@ public class SnapshotTables {
             student_verification employer_unit employer_member unit_verification user_notice operation_log
             work_location work_location_version wage_rate job_post job_terms job_shift shift_application
             waitlist_invitation shift_assignment shift_leave_request shift_change_request monthly_hour_limit
-            student_month attendance_case attendance_punch attendance_request attendance_correction work_hour
+            student_month attendance_case attendance_punch attendance_location_review attendance_request attendance_correction work_hour
             work_hour_revision work_hour_objection work_base_segment work_review_event work_extra_request
             work_extra_review work_extra_segment overtime_case overtime_decision publication_policy settlement_bill
             settlement_posting settlement_item settlement_appeal settlement_adjustment settlement_work_source

@@ -143,7 +143,7 @@ onMounted(prepare)
           <ElOption v-for="value in ['PENDING','PARTIAL','NEEDS_REVIEW','VERIFIED','NO_SHOW','VOID']" :key="value" :value="value" :label="attendanceLabels[value]" />
         </ElSelect>
         <ElSelect v-model="filters.flag" aria-label="异常标记" placeholder="全部异常" clearable class="compact-filter" @change="filter">
-          <ElOption v-for="value in ['LATE','EARLY_LEAVE','MISSING_IN','MISSING_OUT']" :key="value" :value="value" :label="attendanceLabels[value]" />
+          <ElOption v-for="value in ['LATE','EARLY_LEAVE','MISSING_IN','MISSING_OUT','LOCATION_ABNORMAL']" :key="value" :value="value" :label="attendanceLabels[value]" />
         </ElSelect>
       </div>
       <ElTable v-loading="loading" :data="rows" empty-text="暂无符合条件的考勤记录">

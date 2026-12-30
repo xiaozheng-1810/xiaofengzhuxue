@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ApiError, errorMessage } from '@xiaofeng/api'
-import { punchWindow, locateOnce } from '../../components/punchWindow'
+import { punchWindow, locateOnce, newPunchRequestId, keepPunchAttemptForRetry } from '../../components/punchWindow'
 import { onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { locationIssues, punchAtAssignment, addMakeup, attendanceLabels, myAttendance, myAttendanceDetail, type Action, type Attendance } from '@xiaofeng/api/attendance'
 import { chinaTime, timeLabel, getMyShift, type MyShift } from '@xiaofeng/api/recruitment'
@@ -11,6 +11,7 @@ import { NativeActionButton, NativeForm, NativeTextInput } from '../../component
 
 const now = ref(Date.now())
 const punching = ref('')
+const pendingPunch = ref<{ key: string; request: { action: Action; locationStatus: 'LOCATED'|'DENIED'|'TIMEOUT'|'UNAVAILABLE'; requestId: string } }>()
 let tick: ReturnType<typeof setInterval> | undefined
 let generation = 0
 function stop() {
@@ -39,25 +40,38 @@ async function punch(item:Attendance,action:Action){
   if (punching.value || saving.value) return
   const current = generation
   const eligible=()=>{const w=punchWindow(item, Date.now());return action==='CHECK_IN'?w.canIn:w.canOut}
-  if (!eligible()) { error.value='当前不在可打卡时段，请刷新记录';return }
-  error.value='';feedback.value='';punching.value=item.assignmentId
+  const key = item.assignmentId + ':' + action
+  const saved = pendingPunch.value?.key === key ? pendingPunch.value.request : undefined
+  if (!saved && !eligible()) { error.value='当前不在可打卡时段，请刷新记录';return }
+  error.value=''
+  feedback.value=''
+  punching.value=item.assignmentId
   try {
-    const locationStatus=await locateOnce()
-    if(current!==generation)return
-    if(!eligible()){error.value='已超出打卡时段，请刷新记录';return}
-    const requestId='punch-'+item.assignmentId+'-'+action
-    const {data}=await punchAtAssignment(item.assignmentId,{action,locationStatus,requestId})
+    let request = saved
+    if (!request) {
+      const locationStatus = await locateOnce()
+      if (current !== generation) return
+      if (!eligible()) { error.value='已超出打卡时段，请刷新记录'; return }
+      request = { action, locationStatus, requestId: newPunchRequestId() }
+      pendingPunch.value = { key, request }
+    }
+    const {data}=await punchAtAssignment(item.assignmentId,request)
     if(current!==generation)return
     if(data.attendance?.assignmentId!==item.assignmentId || data.action!==action || !data.recordedAt) {
+      pendingPunch.value = undefined
       error.value='未取得有效打卡回执，请重新查询记录';return
     }
-    feedback.value=(action==='CHECK_IN'?'已签到':'已签退')+' · '+timeLabel(data.recordedAt)+(locationStatus==='LOCATED'?'':' · 定位异常')
+    const recordedLocation = action === 'CHECK_IN' ? data.attendance.checkInLocationStatus : data.attendance.checkOutLocationStatus
+    pendingPunch.value = undefined
+    feedback.value=(action==='CHECK_IN'?'已签到':'已签退')+' · '+timeLabel(data.recordedAt)+(recordedLocation && recordedLocation !== 'LOCATED' ? ' · 定位异常' : '')
     await load()
   } catch(e){
     if(current!==generation)return
-    error.value=e instanceof ApiError && [404,405].includes(e.status)
-      ? '定位打卡服务尚未接通或排班已失效，本次未确认。请刷新考勤。'
-      : errorMessage(e)+'，请先刷新考勤记录'
+    const status = e instanceof ApiError ? e.status : 0
+    if (!keepPunchAttemptForRetry(status)) pendingPunch.value = undefined
+    error.value = e instanceof ApiError && [404, 409].includes(e.status) && ['NOT_FOUND','ATTENDANCE_NO_MATCH','STATE_CONFLICT'].includes(e.code)
+      ? errorMessage(e) + '，本次未确认，请先刷新考勤记录'
+      : errorMessage(e) + (keepPunchAttemptForRetry(status) ? '，本次结果未确认，可重试同一次打卡' : '，本次未确认')
   } finally {if(current===generation)punching.value=''}
 }
 
@@ -79,12 +93,12 @@ async function load() {
   shift.value=undefined
   loading.value = true
   error.value = ''
-  items.value = []
   try {
     if (focused.value) {
       const {data}=await myAttendanceDetail(focused.value)
       if(seq!==version)return
       items.value=[data]
+      settlePendingPunch()
       const match=await getMyShift(data.shiftId).catch(()=>undefined)
       if(seq!==version)return
       if(match?.data.assignment?.assignmentId===data.assignmentId)shift.value=match.data
@@ -95,11 +109,33 @@ async function load() {
     if(seq!==version)return
     items.value = data.items
     total.value = data.total
+    settlePendingPunch()
   } catch (failure) {
     if (failure instanceof ApiError && failure.code === 'UNAUTHENTICATED') uni.reLaunch({url:'/pages/login/index'})
     else if (failure instanceof ApiError && failure.code === 'QUALIFICATION_REQUIRED') uni.redirectTo({url:'/pages/qualification/index'})
     error.value = errorMessage(failure)
   } finally { if(seq===version)loading.value = false }
+}
+
+function settlePendingPunch() {
+  const pending = pendingPunch.value
+  if (!pending) return
+  const item = items.value.find(row => pending.key.startsWith(row.assignmentId + ':'))
+  if (!item) return
+  const recorded = pending.request.action === 'CHECK_IN'
+    ? item.checkInAt || item.effectiveCheckInAt : item.checkOutAt || item.effectiveCheckOutAt
+  if (recorded) pendingPunch.value = undefined
+}
+
+function isRetrying(item: Attendance, action: Action) {
+  return pendingPunch.value?.key === item.assignmentId + ':' + action
+}
+
+function punchDisabled(item: Attendance, action: Action) {
+  if (punching.value || saving.value) return true
+  if (isRetrying(item, action)) return false
+  const window = punchWindow(item, now.value)
+  return action === 'CHECK_IN' ? !window.canIn : !window.canOut
 }
 
 function canMakeup(item: Attendance, action: Action) {
@@ -149,10 +185,10 @@ useH5PageQuery('/pages/attendance/index', query => { focused.value = query.assig
         <p class="mobile-status">{{ attendanceLabels[item.status] }}</p>
         <view v-if="['PENDING','PARTIAL'].includes(item.status)" class="mobile-stack">
           <p>{{ punchPeriod(item) }}</p><p>{{ exitPeriod(item) }}</p>
-          <p class="mobile-hint">北京时间 · 点击打卡时定位，不限制距离。定位失败将标记异常。当前定位接口待接入，提交后请以考勤记录为准。</p>
+          <p class="mobile-hint">北京时间 · 点击打卡时定位，不限制距离。定位失败将标记异常，仍可提交，结果以服务器确认为准。</p>
           <view class="mobile-switch">
-            <NativeActionButton class="mobile-choice" :disabled="!!punching || saving || !punchWindow(item,now).canIn" @click="punch(item,'CHECK_IN')">手动签到</NativeActionButton>
-            <NativeActionButton class="mobile-choice" :disabled="!!punching || saving || !punchWindow(item,now).canOut" @click="punch(item,'CHECK_OUT')">手动签退</NativeActionButton>
+            <NativeActionButton class="mobile-choice" :disabled="punchDisabled(item,'CHECK_IN')" @click="punch(item,'CHECK_IN')">{{ isRetrying(item,'CHECK_IN') ? '重试签到' : '手动签到' }}</NativeActionButton>
+            <NativeActionButton class="mobile-choice" :disabled="punchDisabled(item,'CHECK_OUT')" @click="punch(item,'CHECK_OUT')">{{ isRetrying(item,'CHECK_OUT') ? '重试签退' : '手动签退' }}</NativeActionButton>
           </view>
           <text v-if="punching === item.assignmentId" role="status">正在定位并等待服务器确认…</text>
         </view>

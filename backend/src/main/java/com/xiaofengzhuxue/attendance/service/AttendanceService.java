@@ -12,8 +12,6 @@ import com.xiaofengzhuxue.common.api.WireValues;
 import com.xiaofengzhuxue.common.web.BusinessTime;
 import com.xiaofengzhuxue.identity.service.SessionPrincipal;
 import com.xiaofengzhuxue.notice.mapper.NoticeMapper;
-import com.xiaofengzhuxue.recruitment.entity.LocationRow;
-import com.xiaofengzhuxue.recruitment.mapper.LocationMapper;
 import com.xiaofengzhuxue.recruitment.mapper.PlacementMapper;
 import com.xiaofengzhuxue.recruitment.mapper.RecruitmentMapper;
 import com.xiaofengzhuxue.recruitment.service.ApplicationService;
@@ -27,9 +25,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
@@ -46,7 +42,6 @@ public class AttendanceService {
     private final AttendanceMapper mapper;
     private final PlacementMapper placement;
     private final RecruitmentMapper recruitment;
-    private final LocationMapper locations;
     private final RecruitmentAccess access;
     private final JobPostService posts;
     private final ApplicationService applications;
@@ -56,13 +51,12 @@ public class AttendanceService {
     private final NoticeMapper notices;
 
     public AttendanceService(AttendanceMapper mapper, PlacementMapper placement, RecruitmentMapper recruitment,
-                             LocationMapper locations, RecruitmentAccess access, JobPostService posts,
+                             RecruitmentAccess access, JobPostService posts,
                              ApplicationService applications, StudentMonthLock months, InShiftWorkService work,
                              OperationAudit audit, NoticeMapper notices) {
         this.mapper = mapper;
         this.placement = placement;
         this.recruitment = recruitment;
-        this.locations = locations;
         this.access = access;
         this.posts = posts;
         this.applications = applications;
@@ -72,42 +66,33 @@ public class AttendanceService {
         this.notices = notices;
     }
 
-    @Transactional(readOnly = true)
-    public AttendanceDto.Matches matches(SessionPrincipal actor, AttendanceDto.Match input) {
-        long student = access.student(actor, STUDENT);
-        var location = location(input.qrToken().strip());
-        var candidates = candidates(student, location.id(), input.action(), posts.now()).stream().map(AttendanceService::candidate).toList();
-        return new AttendanceDto.Matches(candidates, candidates.size() > 1);
-    }
-
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public AttendanceDto.Checked checkIn(SessionPrincipal actor, AttendanceDto.CheckIn input) {
+    public AttendanceDto.Checked punch(SessionPrincipal actor, String assignmentKey, AttendanceDto.Punch input) {
         var received = posts.now();
         long student = access.student(actor, STUDENT);
+        long assignment = WireValues.id(assignmentKey);
         byte[] key = uuid(input.requestId());
-        String token = input.qrToken().strip();
-        Long assignment = input.assignmentId() == null ? null : WireValues.id(input.assignmentId());
-        byte[] digest = digest(token, input.action(), assignment);
+        String locationStatus = input.locationStatus();
+        byte[] digest = digest(input.action(), assignment, locationStatus);
         applications.lockStudent(student);
         var replay = mapper.replay(student, key);
         if (replay != null) {
             if (!MessageDigest.isEqual(replay.requestSha256(), digest)) {
-                throw ApiException.conflict("该请求编号已用于不同的打卡参数");
+                throw ApiException.conflict("STATE_CONFLICT", "该请求编号已用于不同的打卡参数", null);
             }
             return checked(required(mapper.studentCase(replay.assignmentId(), student)), replay.action(), replay.punchedAt());
         }
-        var location = location(token);
-        Case candidate = choose(student, location.id(), input.action(), assignment, received);
-        lockCase(candidate);
-        Case row = required(mapper.studentCase(candidate.assignmentId(), student));
-        if (row.locationId() != location(token).id() || !"ACTIVE".equals(row.assignmentStatus())) throw noMatch();
+        Case initial = required(mapper.studentCase(assignment, student));
+        lockCase(initial);
+        Case row = required(mapper.studentCase(assignment, student));
+        if (!"ACTIVE".equals(row.assignmentStatus())) throw noMatch();
         var punch = mapper.punch(row.id(), input.action());
         if (punch != null) {
             mapper.addRequest(student, key, digest, punch.id());
             return checked(row, input.action(), punch.punchedAt());
         }
         if (!window(row, input.action(), received)) throw noMatch();
-        mapper.addPunch(row.id(), row.locationId(), input.action(), received);
+        mapper.addPunch(row.id(), null, locationStatus, input.action(), received);
         long punchId = mapper.lastInsertId();
         mapper.addRequest(student, key, digest, punchId);
         var inAt = IN.equals(input.action()) ? received : row.verifiedInAt();
@@ -119,23 +104,26 @@ public class AttendanceService {
         return checked(updated, input.action(), received);
     }
 
-    private Case choose(long student, long location, String action, Long id, LocalDateTime now) {
-        if (id != null) {
-            var row = mapper.studentCase(id, student);
-            if (row == null || row.locationId() != location || !"ACTIVE".equals(row.assignmentStatus())
-                    || (!window(row, action, now) && mapper.punch(row.id(), action) == null)) throw noMatch();
-            return row;
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public AttendanceDto.Attendance reviewLocation(SessionPrincipal actor, String assignmentKey,
+                                                   AttendanceDto.LocationReviewInput input) {
+        long unit = RecruitmentAccess.employer(actor, EMPLOYER);
+        long assignment = WireValues.id(assignmentKey);
+        String opinion = input.opinion().strip();
+        if (opinion.isEmpty()) throw ApiException.invalid("opinion", "请填写核实意见");
+        var initial = required(mapper.employerCase(assignment, unit));
+        placement.lockStudent(initial.studentId());
+        lockCase(initial);
+        var row = required(mapper.employerCase(assignment, unit));
+        if (!locationAbnormal(row)) throw ApiException.conflict("该考勤没有定位异常需要核实");
+        if (row.locationReviewOpinion() != null) {
+            if (row.locationReviewOpinion().equals(opinion)) return view(row, true);
+            throw ApiException.conflict("该定位异常已核实，不能修改核实意见");
         }
-        var candidates = candidates(student, location, action, now);
-        if (candidates.isEmpty()) throw noMatch();
-        if (candidates.size() != 1) throw ApiException.conflict("SHIFT_SELECTION_REQUIRED", "请选择需要打卡的班次",
-                Map.of("candidates", candidates.stream().map(AttendanceService::candidate).toList()));
-        return candidates.getFirst();
-    }
-
-    private List<Case> candidates(long student, long location, String action, LocalDateTime now) {
-        return mapper.possible(student, location, now).stream().filter(row -> window(row, action, now)
-                || mapper.punch(row.id(), action) != null).toList();
+        var now = posts.now();
+        mapper.addLocationReview(row.id(), actor.accountId(), now, opinion);
+        audit.success(actor, "ATTENDANCE_LOCATION_REVIEW", "ATTENDANCE", row.assignmentId());
+        return view(required(mapper.employerCase(assignment, unit)), true);
     }
 
     @Transactional(readOnly = true)
@@ -308,17 +296,6 @@ public class AttendanceService {
             throw ApiException.invalid("occurredAt", "签到时间须早于签退时间");
     }
 
-    private LocationRow location(String value) {
-        try {
-            byte[] decoded = Base64.getUrlDecoder().decode(value);
-            var location = decoded.length == 24 ? locations.activeToken(decoded) : null;
-            if (location != null && Base64.getUrlEncoder().withoutPadding().encodeToString(decoded).equals(value)) return location;
-        } catch (IllegalArgumentException invalid) {
-            // Malformed, deactivated and unknown codes use the same error.
-        }
-        throw ApiException.conflict("QR_UNAVAILABLE", "地点二维码不可用", null);
-    }
-
     private static byte[] uuid(String value) {
         try {
             UUID id = UUID.fromString(value);
@@ -328,9 +305,9 @@ public class AttendanceService {
         throw ApiException.invalid("requestId", "打卡请求编号须为 UUID");
     }
 
-    private static byte[] digest(String token, String action, Long assignment) {
+    private static byte[] digest(String action, long assignment, String locationStatus) {
         try {
-            return MessageDigest.getInstance("SHA-256").digest((token + "\n" + action + "\n" + assignment)
+            return MessageDigest.getInstance("SHA-256").digest((action + "\n" + assignment + "\n" + locationStatus)
                     .getBytes(StandardCharsets.UTF_8));
         } catch (NoSuchAlgorithmException failure) {
             throw new IllegalStateException(failure);
@@ -347,17 +324,25 @@ public class AttendanceService {
         if (row.earlyLeave()) flags.add("EARLY_LEAVE");
         if (row.missingIn()) flags.add("MISSING_IN");
         if (row.missingOut()) flags.add("MISSING_OUT");
+        if (abnormal(row.checkInLocationStatus())) flags.add("CHECK_IN_LOCATION_ABNORMAL");
+        if (abnormal(row.checkOutLocationStatus())) flags.add("CHECK_OUT_LOCATION_ABNORMAL");
         return new AttendanceDto.Attendance(Long.toString(row.assignmentId()), Long.toString(row.shiftId()),
                 Long.toString(row.studentId()), WireValues.responseTime(row.startAt()), WireValues.responseTime(row.endAt()),
                 WireValues.responseTime(row.checkInAt()), WireValues.responseTime(row.checkOutAt()),
                 WireValues.responseTime(row.verifiedInAt()), WireValues.responseTime(row.verifiedOutAt()),
                 WireValues.responseTime(row.endAt().plusHours(48)), row.status(), flags,
+                row.checkInLocationStatus(), row.checkOutLocationStatus(),
+                row.locationReviewedAt() == null ? null : new AttendanceDto.LocationReview(
+                        WireValues.responseTime(row.locationReviewedAt()), row.locationReviewOpinion()),
                 mapper.caseMakeups(row.id()).stream().map(AttendanceService::makeupView).toList(), employer ? row.realName() : null);
     }
 
-    private static AttendanceDto.Candidate candidate(Case row) {
-        return new AttendanceDto.Candidate(Long.toString(row.assignmentId()), Long.toString(row.shiftId()), row.postTitle(),
-                WireValues.responseTime(row.startAt()), WireValues.responseTime(row.endAt()), row.locationName());
+    private static boolean abnormal(String status) {
+        return status != null && !"LOCATED".equals(status);
+    }
+
+    private static boolean locationAbnormal(Case row) {
+        return abnormal(row.checkInLocationStatus()) || abnormal(row.checkOutLocationStatus());
     }
 
     private static AttendanceDto.MakeupRequest makeupView(Makeup row) {
