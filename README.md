@@ -27,7 +27,7 @@ V2.0 第二阶段 · 定位打卡与异常核实已实现，正在新分支收�
 
 ## Docker Compose 启动
 
-将 `.env.example` 复制到本地 `.env`，填写数据库密码、数据库 root 密码和初始管理员、中心账号密码。首次启动时会创建数据库并执行 Flyway V1 至 V7。初始管理员按登录名创建一次。
+将 `.env.example` 复制到本地 `.env`，填写数据库密码、数据库 root 密码和初始管理员、中心账号密码。首次启动时会创建数据库并执行 Flyway V1 至 V8。初始管理员按登录名创建一次。
 
 ```powershell
 docker compose up -d --build
