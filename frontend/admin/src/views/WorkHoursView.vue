@@ -55,6 +55,11 @@ const notice = ref('')
 let sequence = 0
 let detailSequence = 0
 
+const historyLabels: Record<string, string> = {
+  STUDENT_CONFIRM: '学生确认', WORK_DISPUTE: '提出异议', WORK_DISPUTE_RESOLVE: '异议处理',
+  UNIT_AUDIT: '单位审核', CENTER_REVIEW: '中心复核', WORK_CORRECTION: '修订',
+  CONFIRMED: '已确认', OPEN: '待处理', RESOLVED: '已处理', SUBMITTED: '已提交', RETURNED: '已退回', ...workLabels,
+}
 const label = (status: string) => workLabels[status] ?? status
 const blankInterval = () => ({ startAt: '', endAt: '' })
 const asError = (failure: unknown) => failure instanceof ApiError ? report(failure)
@@ -265,7 +270,7 @@ onMounted(() => {
         </ElDescriptions>
         <p v-if="current.dispute">学生异议 {{ current.dispute.reason }}</p>
         <p v-for="history in current.history" :key="history.at + history.action" class="form-hint">
-          {{ timeLabel(history.at) }} · {{ label(history.conclusion) }}{{ history.reason ? ' · ' + history.reason : '' }}
+          {{ timeLabel(history.at) }} · {{ historyLabels[history.action] || history.action }} · {{ historyLabels[history.conclusion] || history.conclusion }}{{ history.reason ? ' · ' + history.reason : '' }}
         </p>
         <template v-if="(!center && current.status === 'PENDING_UNIT') || (center && current.status === 'PENDING_CENTER')">
           <fieldset v-for="row in extras" :key="row.source.extraId" class="shift-fields">

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ApiError, errorMessage } from '@xiaofeng/api'
-import { auditWork, getOvertime, getWork, resolveDispute, submitOvertime, workDetail, workLabels,
-  type Extra, type ExtraReview, type OvertimeCase, type TimeInterval, type WorkHours } from '@xiaofeng/api/attendance'
+import { auditWork, getOvertime, getWork, locationIssues, resolveDispute, shiftAttendance, submitOvertime, workDetail, workLabels,
+  type Attendance, type Extra, type ExtraReview, type OvertimeCase, type TimeInterval, type WorkHours } from '@xiaofeng/api/attendance'
 import { beijingInput, chinaTime, timeLabel } from '@xiaofeng/api/recruitment'
 import { businessMonth } from '@xiaofeng/api/settlement'
 import { ref } from 'vue'
@@ -23,6 +23,7 @@ const saving = ref(false)
 const error = ref('')
 const feedback = ref('')
 const editing = ref<WorkHours>()
+const attendance = ref<Attendance>()
 const currentCase = ref<OvertimeCase>()
 const extras = ref<ExtraInput[]>([])
 const correction = ref<TimeInterval[]>([])
@@ -46,13 +47,22 @@ async function load() {
   error.value = ''
   editing.value = undefined
   currentCase.value = undefined
+  attendance.value = undefined
   items.value = []
   cases.value = []
   total.value = 0
   try {
     if (focused.value) {
       const { data } = await workDetail(focused.value)
-      if (version === sequence) { items.value = [data]; cases.value = []; total.value = 1 }
+      if (version === sequence) {
+        items.value = [data]; cases.value = []; total.value = 1
+        // 用工方只能读取本单位班次考勤，按当前工时对应的分配查找证据。
+        try {
+          const { data: page } = await shiftAttendance(data.shiftId, { page: 1 })
+          if (version !== sequence) return
+          attendance.value = page.items.find(row => row.assignmentId === data.assignmentId)
+        } catch { /* 考勤读取失败不阻断工时审核 */ }
+      }
     } else if (todo.value === 'OVERTIME') {
       const { data } = await getOvertime('employer', { month: month.value, status: 'PENDING', page: page.value })
       if (version === sequence) { items.value = []; cases.value = data.items; total.value = data.total }
@@ -167,6 +177,13 @@ useH5PageQuery('/pages/employer-work-hours/index', query => {
       <view v-for="item in items" :key="item.workHoursId" class="mobile-card mobile-stack">
         <h2 class="mobile-card-title">班次 {{ item.shiftId }} · 学生 {{ item.studentId }}</h2>
         <p class="mobile-status">{{ workLabels[item.status] }}</p>
+        <template v-if="focused && attendance">
+          <p>排班 {{ timeLabel(attendance.startAt) }} 至 {{ timeLabel(attendance.endAt) }}</p>
+          <p>有效签到 {{ attendance.effectiveCheckInAt ? timeLabel(attendance.effectiveCheckInAt) : '暂无记录' }}</p>
+          <p>有效签退 {{ attendance.effectiveCheckOutAt ? timeLabel(attendance.effectiveCheckOutAt) : '暂无记录' }}</p>
+          <p v-if="locationIssues(attendance)" class="mobile-hint">定位异常 · {{ locationIssues(attendance) }}</p>
+          <p v-if="attendance.locationReview" class="mobile-hint">单位核实 · {{ timeLabel(attendance.locationReview.reviewedAt) }} · {{ attendance.locationReview.opinion }}</p>
+        </template>
         <p>班内 {{ item.inShiftMinutes }} 分钟 · 额外 {{ item.extraMinutes }} 分钟</p>
         <p v-if="item.finalPayableMinutes != null">计薪 {{ item.finalPayableMinutes }} 分钟</p>
         <p v-if="item.dispute" class="mobile-hint">学生异议 {{ item.dispute.reason }}</p>

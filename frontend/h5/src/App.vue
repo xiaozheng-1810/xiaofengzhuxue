@@ -49,6 +49,8 @@ page {
   outline-offset: 3px;
 }
 .mobile-primary, .mobile-link { display: flex; align-items: center; justify-content: center; min-height: 44px; font: inherit; }
+.mobile-link > .navigator-wrap, .mobile-primary > .navigator-wrap { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; }
+.navigator-wrap { display: inline-flex; align-items: center; min-height: 32px; }
 .mobile-primary {
   box-sizing: border-box;
   width: 100%;

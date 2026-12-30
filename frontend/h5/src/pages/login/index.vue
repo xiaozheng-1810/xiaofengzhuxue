@@ -110,7 +110,7 @@ onShow(restore)
 .login-card-heading .mobile-card-title { margin: 0; font-size: 20px; }
 .login-card-heading text { color: #71847f; font-size: 12px; }
 .login-links { display: flex; justify-content: space-between; gap: 12px; margin-top: 12px; }
-.login-links .mobile-link { margin: 0; }
+.login-links .mobile-link { margin: 0; display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; }
 @media (max-width: 350px) { .login-mascot { width: 105px; height: 105px; } .login-welcome .mobile-title { font-size: 22px; } }
 
 .login-page{background:#fffaf0;min-height:100vh}

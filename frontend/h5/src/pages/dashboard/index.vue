@@ -179,6 +179,7 @@ onShow(load)
 .tear:before,.tear:after{content:'';width:20px;height:20px;border-radius:50%;background:#faf9f4;position:absolute;top:-11px}
 .tear:before{left:-30px}.tear:after{right:-30px}
 .section{margin:22px 3px 12px}.list{padding:4px 18px}
+.section>navigator,.section>uni-navigator{display:inline-flex;align-items:center;min-height:44px;padding:0 4px}
 .metrics{font-size:13px;text-align:center;margin:4px 0 18px}.metrics>navigator,.metrics>uni-navigator{flex:1}
 .amount{font-size:28px;color:#135344}.unit .mobile-primary{background:#103d36;color:white}
 .tools{padding:15px 4px;border-radius:18px}.tool{flex:1;text-align:center;font-size:13px}
