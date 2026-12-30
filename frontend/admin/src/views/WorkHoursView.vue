@@ -6,12 +6,13 @@ import {
 } from '@xiaofeng/api/attendance'
 import { beijingInput, chinaTime, timeLabel } from '@xiaofeng/api/recruitment'
 import { businessMonth } from '@xiaofeng/api/settlement'
-import { ElAlert, ElButton, ElDescriptions, ElDescriptionsItem, ElDialog, ElInput, ElInputNumber, ElOption,
+import { ElAlert, ElButton, ElDescriptions, ElDescriptionsItem, ElInput, ElInputNumber, ElOption,
   ElPagination, ElSelect, ElTable, ElTableColumn, ElTag, vLoading } from 'element-plus'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useSession } from '../session'
 import { useRequestFeedback } from '../useRequestFeedback'
+import ReviewDrawer from '../components/ReviewDrawer.vue'
 
 interface ExtraInput {
   source: Extra
@@ -251,7 +252,7 @@ onMounted(() => {
       </template>
     </div>
 
-    <ElDialog v-model="detailOpen" title="工时详情" width="min(760px,92vw)" :close-on-click-modal="!saving">
+    <ReviewDrawer v-model="detailOpen" title="工时详情" size="min(760px,96vw)" :saving="saving" :record="current">
       <p v-if="detailLoading" role="status">正在读取工时</p>
       <ElAlert v-if="formError" :title="formError" type="error" :closable="false" class="form-error" />
       <template v-if="current">
@@ -306,9 +307,9 @@ onMounted(() => {
           <ElButton v-if="revisionMode" type="primary" :loading="saving" :disabled="!corrected.length" @click="save('correct')">保存修正版</ElButton>
         </div>
       </template>
-    </ElDialog>
+    </ReviewDrawer>
 
-    <ElDialog v-model="caseOpen" title="超额计薪裁定" width="min(700px,92vw)" :close-on-click-modal="!saving">
+    <ReviewDrawer v-model="caseOpen" title="超额计薪裁定" size="min(700px,96vw)" :saving="saving" :record="currentCase">
       <ElAlert v-if="formError" :title="formError" type="error" :closable="false" class="form-error" />
       <template v-if="currentCase">
         <p>{{ currentCase.month }} · 上限 {{ currentCase.limitMinutes }} 分钟</p>
@@ -329,6 +330,6 @@ onMounted(() => {
           <ElTableColumn prop="basis" label="依据" min-width="130" />
         </ElTable>
       </template>
-    </ElDialog>
+    </ReviewDrawer>
   </section>
 </template>

@@ -12,6 +12,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useSession } from '../session'
 import { useRequestFeedback } from '../useRequestFeedback'
+import ReviewDrawer from '../components/ReviewDrawer.vue'
 
 const session = useSession()
 const route = useRoute()
@@ -231,7 +232,7 @@ onMounted(async () => {
   if (typeof route.query.appealId === 'string') {
     try { openAppeal((await getAppeal(route.query.appealId)).data) }
     catch (failure) { error.value = report(failure) }
-  }
+  } else if (typeof route.query.statementId === 'string') await detail(route.query.statementId)
 })
 </script>
 
@@ -354,7 +355,7 @@ onMounted(async () => {
       <div class="dialog-actions"><ElButton type="primary" :loading="saving" @click="supplement">保存补结</ElButton></div>
     </ElDialog>
 
-    <ElDialog v-model="appealOpen" title="结算申诉" width="min(620px,90vw)">
+    <ReviewDrawer v-model="appealOpen" title="结算申诉" size="min(620px,96vw)" :saving="saving" :record="currentAppeal">
       <ElAlert v-if="formError" :title="formError" type="error" :closable="false" class="form-error" />
       <template v-if="currentAppeal">
         <p>{{ appealLabels[currentAppeal.status] }} · 明细 {{ currentAppeal.lineId }}</p>
@@ -377,6 +378,6 @@ onMounted(async () => {
           <div v-else class="dialog-actions"><ElButton type="primary" :loading="saving" @click="saveAppeal()">提交单位核实意见</ElButton></div>
         </template>
       </template>
-    </ElDialog>
+    </ReviewDrawer>
   </section>
 </template>

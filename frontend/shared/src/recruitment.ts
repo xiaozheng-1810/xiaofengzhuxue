@@ -254,7 +254,7 @@ export function sendInvitations(shiftId: string, applicationIds: string[]) {
 export function withdrawApplication(id: string) {
   return request<Application>('/applications/' + encodeURIComponent(id) + '/withdraw', { method: 'POST' })
 }
-export function getMyShifts(filters: {view?: 'APPLYING' | 'ASSIGNED' | 'ENDED'; page?: number; pageSize?: number} = {}) {
+export function getMyShifts(filters: {view?: 'APPLYING' | 'ASSIGNED' | 'ENDED'; from?:string; to?:string; page?: number; pageSize?: number} = {}) {
   return request<Page<MyShift>>(queryPath('/me/shifts', filters))
 }
 export function getMyShift(shiftId: string, applicationId?: string) {

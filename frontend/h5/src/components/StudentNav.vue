@@ -1,41 +1,51 @@
 <script setup lang="ts">
 import { onShow } from '@dcloudio/uni-app'
-import { ref } from 'vue'
+import { computed, ref, onMounted } from 'vue'
+import bee from '../../../shared/brand/bee-assistant.webp'
 
-const currentPath = ref('')
-const personalPaths = ['/pages/attendance/index', '/pages/work-hours/index', '/pages/settlements/index', '/pages/messages/index']
-onShow(() => {
-  const pages = getCurrentPages()
-  currentPath.value = '/' + (pages[pages.length - 1]?.route || '')
-})
+const props=defineProps<{employer?:boolean}>()
+const route=ref('')
+const attendance=ref(false)
+const links=computed(()=>[
+  {label:'首页',path:'dashboard',icon:'home'},
+  props.employer?{label:'招聘',path:'employer-shifts',query:'?view=posts',icon:'jobs'}:{label:'岗位',path:'jobs',icon:'jobs'},
+  {label:'小蜂',path:'help',icon:'bee'},
+  props.employer?{label:'考勤',path:'employer-shifts',query:'?view=attendance',icon:'calendar'}:{label:'班次',path:'my-shifts',icon:'calendar'},
+  {label:'我的',path:'profile',icon:'user'},
+])
+function update(){
+  const pages=getCurrentPages()
+  const item=pages[pages.length-1]
+  route.value=item?.route?.split('/')[1] || ''
+  attendance.value=(item as unknown as {options?:{view?:string}})?.options?.view==='attendance'
+  // #ifdef H5
+  attendance.value=window.location.hash.includes('view=attendance')
+  // #endif
+}
+function active(i:number){
+  if(i===4) return ['profile','qualification','settlements','attendance','messages','work-hours','employer-work-hours','settings'].includes(route.value)
+  if(props.employer && (i===1||i===3)) return route.value==='employer-shifts' && attendance.value===(i===3)
+  return route.value===links.value[i]?.path
+}
+onMounted(update)
+onShow(update)
 </script>
-
 <template>
-  <view class="student-nav" aria-label="学生业务">
-    <navigator v-for="item in [
-      { label: '首页', path: '/pages/dashboard/index' },
-      { label: '岗位', path: '/pages/jobs/index' },
-      { label: '我的班次', path: '/pages/my-shifts/index' },
-      { label: '我的', path: '/pages/qualification/index' },
-    ]" :key="item.path" :url="item.path" open-type="redirect"
-      class="nav-item" :class="{ active: currentPath === item.path || (item.label === '我的' && personalPaths.includes(currentPath)) }"
-      :aria-current="currentPath === item.path ? 'page' : undefined">{{ item.label }}</navigator>
+  <view class="student-nav" aria-label="业务导航">
+    <navigator v-for="(item,i) in links" :key="item.icon" :url="'/pages/'+item.path+'/index'+(item.query||'')"
+      :open-type="i===2?'navigate':'redirect'" class="nav-item" :class="{active:active(i)}" :aria-current="active(i)?'page':undefined">
+      <view class="nav-stack">
+      <image v-if="i===2" :src="bee" class="bee-button" mode="aspectFit" />
+      <image v-else class="line-icon" :src="'/static/v2/'+item.icon+'.svg'" mode="aspectFit" />
+      <text>{{item.label}}</text>
+      </view>
+    </navigator>
   </view>
 </template>
-
 <style scoped>
-.student-nav {
-  position: fixed;
-  z-index: 5;
-  inset: auto 0 0;
-  display: flex;
-  gap: 4px;
-  margin-inline: auto;
-  max-width: 490px;
-  padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
-  background: #fff;
-  border-top: 1px solid #d5dfda;
-}
-.nav-item { display: flex; flex: 1; align-items: center; justify-content: center; min-width: 0; min-height: 44px; border-radius: 10px; color: #71877d; font-size: 13px; }
-.nav-item.active { background: #e7f4e9; color: #12655f; font-weight: 700; }
+.student-nav{position:fixed;z-index:30;inset:auto 0 0;margin:auto;max-width:522px;padding:7px 8px calc(7px + env(safe-area-inset-bottom));display:flex;background:rgba(255,255,253,.97);backdrop-filter:blur(18px);border-top:1px solid #e7e8e2;box-shadow:0 -6px 22px #19342b06}
+.nav-item{flex:1;min-width:0;text-align:center}.nav-stack{display:flex;gap:5px;align-items:center;justify-content:flex-end;flex-direction:column;font-size:12px;color:#52635f;min-height:51px;white-space:nowrap}
+.line-icon{box-sizing:content-box;width:22px;height:22px;padding:3px 12px;border-radius:15px}
+.active{color:#103d36;font-weight:700}.active .line-icon{background:#ffda74}
+.bee-button{width:52px;height:52px;background:#fff2cc;border:4px solid white;border-radius:50%;margin:-28px auto -4px}
 </style>

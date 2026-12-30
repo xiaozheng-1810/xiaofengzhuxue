@@ -16,7 +16,9 @@ function miniControlImports(source: string): string {
 }
 
 export default defineConfig({
-  define: { __XIAOFENG_MINI_DEMO__: JSON.stringify(process.env.UNI_PLATFORM === 'mp-weixin') },
+  define: {
+    'import.meta.env.VITE_MP_API_ORIGIN': JSON.stringify(process.env.VITE_MP_API_ORIGIN || 'http://127.0.0.1:18083'),
+  },
   plugins: [
     {
       name: 'mini-program-shared-help',
@@ -40,7 +42,7 @@ export default defineConfig({
     {
       name: 'resolve-pnpm-dependencies',
       enforce: 'post',
-      // Resolve ZXing's transitive dependencies from their pnpm store paths.
+      // Resolve workspace dependencies from their pnpm store paths.
       config: () => ({ resolve: { preserveSymlinks: false } }),
     },
     {

@@ -1,71 +1,91 @@
 <script setup lang="ts">
-import { errorMessage } from '@xiaofeng/api'
-import { ElButton, ElMessage } from 'element-plus'
-import { computed, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { ElDrawer } from 'element-plus'
+import { computed, defineAsyncComponent, onUnmounted, ref, watch, watchEffect } from 'vue'
+import { useRoute } from 'vue-router'
 import beeIcon from '../../../shared/brand/bee-app-icon.png'
+import assistant from '../../../shared/brand/bee-assistant.webp'
+import NavigationIcon from '../components/NavigationIcon.vue'
 import { useSession } from '../session'
+import { useLogout } from '../useLogout'
+import { useBusinessMenu } from '../useBusinessMenu'
 
+const HelpView = defineAsyncComponent(() => import('./HelpView.vue'))
+const { logout, busy } = useLogout()
 const session = useSession()
-const router = useRouter()
-const busy = ref(false)
-const routePermissions: Record<string, string | string[]> = {
-  '/dictionaries/colleges': 'dictionary.read',
-  '/policy-documents': 'center.knowledge',
-  '/runtime': 'runtime.manage',
-  '/audit-logs': 'audit.read',
-  '/qualifications': 'center.qualification',
-  '/qualification': 'employer.qualification',
-  '/locations': 'dictionary.read',
-  '/business-rules': 'center.rules',
-  '/posts': 'employer.recruitment',
-  '/post-reviews': 'center.recruitment',
-  '/attendance': 'employer.attendance',
-  '/work-hours': ['center.work-hours', 'employer.work-hours'],
-  '/settlements': ['center.settlement', 'employer.settlement'],
-}
-const menus = computed(() => (session.actor?.menus ?? []).filter((menu) => {
-  const permission = routePermissions[menu.path]
-  return Array.isArray(permission) ? permission.some(session.can) : permission && session.can(permission)
-}))
+const route = useRoute()
+const compact = ref(window.matchMedia('(max-width: 1060px)').matches)
+const helpOpen = ref(false)
+const allowHelp = computed(() => session.actor?.roles.includes('EMPLOYER') && !session.actor.roles.includes('CENTER'))
+const office = computed(() => {
+  const dashboard = session.dashboardPath()
+  return [
+    ...(dashboard ? [{ path: dashboard, label: '工作台' }, { path: '/todos', label: '待办清单' }] : []),
+    { path: '/messages', label: '消息中心' },
+  ]
+})
+const menus = useBusinessMenu()
+const groups = computed(() => [
+  { title: '日常办公', links: office.value },
+  { title: session.actor?.roles.includes('ADMIN') ? '系统管理' : '业务管理', links: menus.value },
+  { title: '我的账号', links: [{ path: '/profile', label: '个人主页' }, { path: '/settings', label: '账号设置' }] },
+].filter(group => group.links.length))
+const title = computed(() => groups.value.flatMap(group => group.links).find(item => item.path === route.path)?.label
+  ?? (route.path === '/help' ? '问小蜂' : '后台访问权限'))
 
-async function logout() {
-  busy.value = true
-  try {
-    await session.logout()
-    await router.replace('/login')
-  } catch (error) {
-    ElMessage.error(errorMessage(error))
-  } finally {
-    busy.value = false
-  }
-}
+watch(() => route.fullPath, () => {
+  helpOpen.value = false
+  if (window.matchMedia('(max-width: 760px)').matches) compact.value = true
+})
+watchEffect(() => {
+  document.documentElement.classList.toggle('reduce-motion', session.preferences.reducedMotion)
+})
+onUnmounted(() => document.documentElement.classList.remove('reduce-motion'))
 </script>
 
 <template>
-  <div class="admin-shell">
-    <header class="site-header">
+  <div class="admin-shell" :class="{ collapsed: compact, dense: session.preferences.compact }">
+    <aside class="sidebar" id="office-nav">
       <RouterLink class="brand-lockup" to="/" aria-label="小蜂助学后台首页">
-        <img :src="beeIcon" class="brand-icon" width="37" height="37" alt="">
-        小蜂助学
+        <img :src="beeIcon" class="brand-icon" alt=""><span>小蜂助学</span>
       </RouterLink>
-      <div class="session-controls">
-        <RouterLink v-if="session.actor?.roles.includes('EMPLOYER')" to="/help">小蜂</RouterLink>
-        <RouterLink to="/messages">消息</RouterLink>
-        <span>{{ session.actor?.displayName }}</span>
-        <ElButton size="small" plain :loading="busy" @click="logout">退出登录</ElButton>
-      </div>
-    </header>
-    <aside v-if="menus.length" class="sidebar">
       <nav aria-label="业务导航">
-        <p>{{ session.actor?.roles.includes('ADMIN') ? '系统管理' : '业务办理' }}</p>
-        <RouterLink v-if="session.dashboardPath()" :to="session.dashboardPath()">工作台</RouterLink>
-        <RouterLink v-for="menu in menus" :key="menu.code" :to="menu.path">{{ menu.label }}</RouterLink>
-        <RouterLink v-if="session.can('center.settlement')" to="/reports">业务台账与报表</RouterLink>
+        <div v-for="group in groups" :key="group.title" class="nav-group">
+          <p>{{ group.title }}</p>
+          <RouterLink v-for="item in group.links" :key="item.path" :to="item.path"
+            :title="item.label" :aria-label="item.label">
+            <NavigationIcon :name="item.path" /><span>{{ item.label }}</span>
+          </RouterLink>
+        </div>
+        <button type="button" aria-label="退出登录" title="退出登录" :disabled="busy" @click="logout">
+          <NavigationIcon name="logout" /><span>退出登录</span>
+        </button>
       </nav>
     </aside>
-    <main class="admin-main">
-      <RouterView :key="$route.fullPath" />
-    </main>
+    <div class="workspace">
+      <header class="site-header">
+        <button type="button" class="toolbar-action" :aria-label="compact ? '展开导航' : '折叠导航'"
+          :aria-expanded="!compact" aria-controls="office-nav" @click="compact = !compact">
+          <NavigationIcon name="menu" />
+        </button>
+        <span class="breadcrumb">{{ session.roleName }}　/</span>
+        <strong>{{ title }}</strong>
+        <div class="session-controls">
+          <button v-if="allowHelp && route.path !== '/help'" type="button" class="ask-bee" @click="helpOpen = true">
+            <img :src="assistant" width="32" height="32" alt="">问小蜂
+          </button>
+          <RouterLink to="/messages" class="toolbar-action" aria-label="消息中心"><NavigationIcon name="/messages" /></RouterLink>
+          <RouterLink to="/profile" class="toolbar-action" aria-label="个人主页">
+            <span class="avatar">{{ session.actor?.displayName.slice(0, 1) }}</span>
+            <span class="username">{{ session.actor?.displayName }}</span>
+          </RouterLink>
+        </div>
+      </header>
+      <main class="admin-main">
+        <RouterView :key="route.fullPath" />
+      </main>
+    </div>
+    <ElDrawer v-if="allowHelp" v-model="helpOpen" title="问小蜂" size="min(480px, 100%)" destroy-on-close>
+      <HelpView embedded @visit="helpOpen = false" />
+    </ElDrawer>
   </div>
 </template>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import StudentNav from '../../components/StudentNav.vue'
 import { onShow } from '@dcloudio/uni-app'
-import { ApiError, downloadQualificationProof, errorMessage, myQualification, isDemoMode, request,
+import { ApiError, downloadQualificationProof, errorMessage, myQualification,
   qualificationLabels, signOut, type Qualification } from '@xiaofeng/api'
 import { timeLabel } from '@xiaofeng/api/recruitment'
 import { ref } from 'vue'
@@ -11,17 +11,6 @@ const application = ref<Qualification>()
 const loading = ref(true)
 const loggingOut = ref(false)
 const error = ref('')
-const demo = isDemoMode()
-async function simulate(decision: 'APPROVE' | 'RETURN') {
-  if (!demo || loading.value) return
-  loading.value = true
-  try {
-    await request('/demo/qualification', { method:'POST', json:{ decision } })
-    await load()
-  } catch (failure) { error.value = errorMessage(failure) }
-  finally { loading.value = false }
-}
-
 async function load() {
   loading.value = true
   error.value = ''
@@ -66,7 +55,7 @@ onShow(load)
 <template>
   <view class="mobile-page">
     <view class="mobile-header"><h1 class="mobile-title">资格审核进度</h1></view>
-    <StudentNav v-if="application?.type === 'STUDENT' && application.status === 'APPROVED'" />
+    <StudentNav v-if="application?.status === 'APPROVED'" :employer="application.type === 'EMPLOYER'" />
     <main class="mobile-content">
       <view class="mobile-card">
         <p v-if="loading" role="status">正在读取申请</p>
@@ -75,10 +64,6 @@ onShow(load)
         <template v-if="application">
           <h2 class="mobile-card-title">{{ application.student?.fullName ?? application.employer?.unitName }}</h2>
           <p class="mobile-status">{{ qualificationLabels[application.status] }}</p>
-          <view v-if="demo && application.status === 'PENDING'" class="mobile-actions">
-            <NativeActionButton class="mobile-choice" :disabled="loading" @click="simulate('RETURN')">模拟退回</NativeActionButton>
-            <NativeActionButton class="mobile-choice" :disabled="loading" @click="simulate('APPROVE')">模拟审核通过</NativeActionButton>
-          </view>
           <p v-if="application.reviewReason">{{ application.reviewReason }}</p>
           <NativeActionButton v-if="application.employer?.hasProof" class="mobile-link" @click="download">下载经营证明</NativeActionButton>
           <h3 class="mobile-card-subtitle">审核历史</h3>

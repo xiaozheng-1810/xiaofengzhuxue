@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { downloadQualificationProof, listQualifications, qualificationDetail, qualificationLabels,
   reviewQualification, updateHardship, type Qualification, type QualificationStatus, type QualificationType } from '@xiaofeng/api'
-import { ElAlert, ElButton, ElDescriptions, ElDescriptionsItem, ElDialog, ElInput, ElMessageBox, ElOption,
+import { ElAlert, ElButton, ElDescriptions, ElDescriptionsItem, ElInput, ElMessageBox, ElOption,
   ElPagination, ElSelect, ElTable, ElTableColumn, ElTag, ElTimeline, ElTimelineItem, vLoading } from 'element-plus'
 import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useRequestFeedback } from '../useRequestFeedback'
+import ReviewDrawer from '../components/ReviewDrawer.vue'
+import { timeLabel } from '@xiaofeng/api/recruitment'
 
 const { report } = useRequestFeedback()
 const requestedType = useRoute().query.type
@@ -23,6 +25,7 @@ const dialog = ref(false)
 const selected = ref<Qualification>()
 const reason = ref('')
 let sequence = 0
+let detailSequence = 0
 const typeLabels: Record<QualificationType, string> = { STUDENT: '在校认证', EMPLOYER: '单位入驻' }
 
 async function load() {
@@ -52,17 +55,19 @@ function filter() {
 }
 
 async function open(id: string) {
+  const version = ++detailSequence
   reason.value = ''
   detailError.value = ''
   selected.value = undefined
   dialog.value = true
   detailLoading.value = true
   try {
-    selected.value = (await qualificationDetail(id)).data
+    const { data } = await qualificationDetail(id)
+    if (version === detailSequence) selected.value = data
   } catch (failure) {
-    detailError.value = report(failure)
+    if (version === detailSequence) detailError.value = report(failure)
   } finally {
-    detailLoading.value = false
+    if (version === detailSequence) detailLoading.value = false
   }
 }
 
@@ -134,7 +139,7 @@ onMounted(load)
         <ElTableColumn label="状态" width="104">
           <template #default="{ row }"><ElTag>{{ qualificationLabels[row.status as QualificationStatus] }}</ElTag></template>
         </ElTableColumn>
-        <ElTableColumn prop="submittedAt" label="提交时间" min-width="182" />
+        <ElTableColumn label="提交时间" min-width="160"><template #default="{ row }">{{ timeLabel(row.submittedAt) }}</template></ElTableColumn>
         <ElTableColumn label="操作" width="110">
           <template #default="{ row }">
             <ElButton type="primary" link @click="open(row.applicationId)">查看申请</ElButton>
@@ -145,7 +150,7 @@ onMounted(load)
         layout="total, prev, pager, next" @current-change="(value: number) => { page = value; load() }" />
     </div>
 
-    <ElDialog v-model="dialog" title="资格申请详情" width="min(640px, 92vw)" :close-on-click-modal="!saving">
+    <ReviewDrawer v-model="dialog" title="资格申请详情" size="min(600px, 96vw)" :saving="saving" :record="selected">
       <p v-if="detailLoading" role="status">正在读取申请</p>
       <ElAlert v-if="detailError" :title="detailError" type="error" :closable="false" show-icon class="form-error" />
       <template v-if="selected">
@@ -169,7 +174,7 @@ onMounted(load)
         <ElButton v-if="selected.employer?.hasProof" link type="primary" @click="proof(selected.applicationId)">下载经营证明</ElButton>
         <h3>审核历史</h3>
         <ElTimeline>
-          <ElTimelineItem v-for="(event, index) in selected.history" :key="index" :timestamp="event.at">
+          <ElTimelineItem v-for="(event, index) in selected.history" :key="index" :timestamp="timeLabel(event.at)">
             {{ qualificationLabels[event.status] }} <span v-if="event.reason"> · {{ event.reason }}</span>
           </ElTimelineItem>
         </ElTimeline>
@@ -182,6 +187,6 @@ onMounted(load)
           </div>
         </template>
       </template>
-    </ElDialog>
+    </ReviewDrawer>
   </section>
 </template>

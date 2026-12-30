@@ -1,6 +1,6 @@
 # 小蜂助学
 
-毕业答辩候选版 V1.0。电脑后台和正式 H5 连接 Spring Boot 服务，微信开发者工具使用独立的内存样例。参见[答辩演示脚本](开发文档/答辩演示脚本.md)、[当前工作状态](开发文档/当前工作状态.md)和[收尾任务清单](开发文档/收尾任务清单.md)。
+V2.0 第一阶段 · 正式前端本机联调。电脑、H5 与微信开发者工具接入同一 Spring Boot 服务和 MySQL。见[前端联调与待接接口](开发文档/V2前端联调.md)。V1 验收记录仅供追溯。
 
 ## 第一轮开发
 
@@ -42,7 +42,7 @@ docker compose ps
 | 手机 H5 | http://localhost:8080/h5/ |
 | Swagger UI | http://localhost:8080/swagger-ui/index.html |
 
-本机 HTTP 开发使用示例中的 `APP_COOKIE_SECURE=false`。HTTPS 部署使用客户端信任、且与访问地址匹配的证书。设置 `TLS_CERT_FILE` 与 `TLS_KEY_FILE` 后，使用 HTTPS 配置启动。真机测试时将 `WEB_HTTPS_BIND` 设为手机可访问的主机地址，并设置 `VITE_ENABLE_CAMERA_CHECK=true` 后重建前端。
+本机 HTTP 开发使用示例中的 `APP_COOKIE_SECURE=false`。HTTPS 部署使用客户端信任、且与访问地址匹配的证书。设置 `TLS_CERT_FILE` 与 `TLS_KEY_FILE` 后，使用 HTTPS 配置启动。
 
 ```powershell
 docker compose -f compose.yaml -f compose.https.yaml up -d --build
@@ -50,19 +50,15 @@ docker compose -f compose.yaml -f compose.https.yaml up -d --build
 
 HTTPS 默认端口为 8443。MySQL 使用 Compose 命名卷保留数据。排查启动过程可用 `docker compose logs backend db web`。
 
-二期正式考勤入口位于学生 H5 的「考勤 → 扫码考勤」，使用可信 HTTPS 进行手机真机验证。经营证明保存在 `proof-files` 数据卷，通过授权接口访问。
+V2 学生端从「我的考勤」或已录用班次进入手动打卡。定位打卡与异常核实尚待后端接入，不能作为已验收功能。原有考勤和补报仍走已有接口。
 
 ## 本地开发
 
-### 微信模拟演示
+### 微信开发者工具本机联调
 
-首次运行先执行 `pnpm --dir frontend install --frozen-lockfile`。微信小程序的业务使用前端模拟数据。运行 `pnpm --dir frontend --filter @xiaofeng/h5 build:mp-weixin`，在微信开发者工具导入 `frontend/h5/dist/build/mp-weixin`，选择测试号或无 AppID 模式。登录页提供学生和用工方演示账号，密码均为 `123456`。数据保存在运行内存，重新启动后重置。
+在仓库根目录运行 `pnpm --dir frontend install --frozen-lockfile` 和 `pnpm --dir frontend --filter @xiaofeng/h5 build:mp-weixin`。导入 `frontend/h5/dist/build/mp-weixin`，使用已在后端注册的真实测试账号。默认连接本机 `http://127.0.0.1:18083`。仅用于电脑开发者工具，不发布、不依赖公网域名。其他目标请在构建进程中指定 `VITE_MP_API_ORIGIN` 为 HTTPS 源地址。正式联调不设置 `VITE_DEMO_MODE`，小蜂使用后端 AI 服务，不需要独立演示脚本。
 
-制度问答使用真实 DeepSeek。单独打开终端，在已设置 `DEEPSEEK_API_KEY` 的环境中执行 `pnpm --dir frontend --filter @xiaofeng/h5 demo:ai`，演练期间保持运行。Node.js 24 辅助进程只监听本机 `127.0.0.1:5176`。微信开发者工具本机调试时需允许访问本地 HTTP 地址。手机上的回环地址无法访问电脑。浏览器模拟预览使用 `http://127.0.0.1:5174/h5/`。不要把密钥放入 VITE 变量或客户端。
-
-在同一窗口从首页切换学生和用工方，可从报名演练到查看月结申诉裁定，也可演练注册补交、候补、请假、调班、漏签退补报、工时异议和额外计薪。基础样例为 180 分钟、时薪 20 元，中心复核与维持原金额的裁定由前端模拟。模型不可用时可查阅本地制度。浏览器预览可设置 `VITE_DEMO_MODE=true` 后启动 H5。[演练步骤和验收范围](开发文档/第四轮验收.md)
-
-在仓库根目录运行 `node --test frontend/h5/tests/*.test.*` 可离线检查小程序传输、模拟业务和问答校验。修改问答辅助脚本后需重启 `demo:ai` 进程。
+`原型图/V2` 是静态设计稿，勿将其 5174 预览当作正式站。微信本机联调允许回环地址，若将来发布应恢复域名校验并配置真实 HTTPS 服务。
 
 ### 正式应用本地开发
 

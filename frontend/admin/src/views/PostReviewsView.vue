@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { decidePost, getPostReview, getPostReviews, timeLabel, type PostReview } from '@xiaofeng/api/recruitment'
-import { ElAlert, ElButton, ElDescriptions, ElDescriptionsItem, ElDialog, ElInput, ElOption,
+import { ElAlert, ElButton, ElDescriptions, ElDescriptionsItem, ElInput, ElOption,
   ElPagination, ElSelect, ElTable, ElTableColumn, ElTag, vLoading } from 'element-plus'
 import { onMounted, ref } from 'vue'
 import { useRequestFeedback } from '../useRequestFeedback'
+import ReviewDrawer from '../components/ReviewDrawer.vue'
 
 const { report } = useRequestFeedback()
 const status = ref('PENDING')
@@ -20,28 +21,35 @@ const priority = ref<boolean>()
 const error = ref('')
 const detailError = ref('')
 const labels = { PENDING: '待审核', APPROVED: '已通过', RETURNED: '已退回' }
+let sequence = 0
+let detailSequence = 0
 
 async function load() {
+  const version = ++sequence
   loading.value = true
   error.value = ''
   try {
     const { data } = await getPostReviews({page:page.value,status:status.value})
+    if (version !== sequence) return
     items.value = data.items
     total.value = data.total
-  } catch (failure) { error.value = report(failure) }
-  finally { loading.value = false }
+  } catch (failure) { if (version === sequence) error.value = report(failure) }
+  finally { if (version === sequence) loading.value = false }
 }
 
 async function detail(id: string) {
+  const version = ++detailSequence
   selected.value = undefined
   reason.value = ''
   priority.value = undefined
   detailError.value = ''
   open.value = true
   detailLoading.value = true
-  try { selected.value = (await getPostReview(id)).data }
-  catch (failure) { detailError.value = report(failure) }
-  finally { detailLoading.value = false }
+  try {
+    const { data } = await getPostReview(id)
+    if (version === detailSequence) selected.value = data
+  } catch (failure) { if (version === detailSequence) detailError.value = report(failure) }
+  finally { if (version === detailSequence) detailLoading.value = false }
 }
 
 async function review(decision: 'APPROVE' | 'RETURN') {
@@ -87,7 +95,7 @@ onMounted(load)
       <ElPagination class="pagination" :current-page="page" :page-size="20" :total="total" layout="total, prev, pager, next"
         @current-change="(value: number) => { page = value; load() }" />
     </div>
-    <ElDialog v-model="open" title="岗位送审详情" width="min(620px, 92vw)" :close-on-click-modal="!saving">
+    <ReviewDrawer v-model="open" title="岗位送审详情" size="min(600px, 96vw)" :saving="saving" :record="selected">
       <p v-if="detailLoading" role="status">正在读取送审资料</p>
       <ElAlert v-if="detailError" :title="detailError" type="error" :closable="false" class="form-error" />
       <template v-if="selected">
@@ -119,6 +127,6 @@ onMounted(load)
           </div>
         </template>
       </template>
-    </ElDialog>
+    </ReviewDrawer>
   </section>
 </template>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onShow } from '@dcloudio/uni-app'
-import { ApiError, currentUser, errorMessage, isDemoMode, signIn, type SessionUser } from '@xiaofeng/api'
+import { ApiError, currentUser, errorMessage, signIn, type SessionUser } from '@xiaofeng/api'
 import { reactive, ref } from 'vue'
 import beeIcon from '../../../../shared/brand/bee-app-icon.png'
 import beeAssistant from '../../../../shared/brand/bee-assistant.webp'
@@ -9,13 +9,6 @@ import { NativeActionButton, NativeForm, NativeTextInput } from '../../component
 const form = reactive({ username: '', password: '' })
 const busy = ref(false)
 const error = ref('')
-const demoMode = isDemoMode()
-
-function useDemoAccount(username: string) {
-  form.username = username
-  form.password = '123456'
-}
-
 function enter(actor: SessionUser) {
   if (actor.roles.some(role => role === 'STUDENT' || role === 'EMPLOYER')) {
     let target = '/pages/qualification/index'
@@ -61,15 +54,16 @@ onShow(restore)
 <template>
   <view class="mobile-page login-page">
     <view class="login-hero">
+      <image class="campus" src="/static/v2/campus.jpg" mode="aspectFill" />
       <view class="mobile-brand login-brand">
-        <img :src="beeIcon" class="mobile-icon" width="34" height="34" alt="">
+        <image :src="beeIcon" class="mobile-icon" mode="aspectFit" />
         <text>小蜂助学</text>
       </view>
       <view class="login-hero-content">
         <view class="login-welcome">
           <text class="login-eyebrow">校园勤工助学服务</text>
           <h1 class="mobile-title">你好，欢迎回来</h1>
-          <p>找到适合你的岗位，记录每一份努力。</p>
+          <p>寻找岗位，管理每次排班。</p>
         </view>
         <image :src="beeAssistant" class="login-mascot" mode="aspectFit" aria-label="小蜂助手" />
       </view>
@@ -77,13 +71,6 @@ onShow(restore)
     <main class="mobile-content login-content">
       <NativeForm class="mobile-card login-card" @submit.prevent="login">
         <view class="login-card-heading"><h2 class="mobile-card-title">登录账号</h2><text>学生 / 用工单位</text></view>
-        <view v-if="demoMode" class="mobile-field">
-          <text>本地演示 · 数据仅保存在当前运行期间</text>
-          <view class="demo-accounts">
-            <NativeActionButton class="mobile-choice" @click="useDemoAccount('student')">使用学生演示账号</NativeActionButton>
-            <NativeActionButton class="mobile-choice" @click="useDemoAccount('employer')">使用用工方演示账号</NativeActionButton>
-          </view>
-        </view>
         <view class="mobile-field">
           <text>账号</text>
           <NativeTextInput v-model="form.username" aria-label="账号" class="mobile-input" maxlength="80" placeholder="请输入账号" autocomplete="username" />
@@ -122,9 +109,19 @@ onShow(restore)
 .login-card-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 22px; }
 .login-card-heading .mobile-card-title { margin: 0; font-size: 20px; }
 .login-card-heading text { color: #71847f; font-size: 12px; }
-.demo-accounts { display: flex; flex-wrap: wrap; gap: 12px; }
-.demo-accounts .mobile-choice { flex: 1 1 178px; }
 .login-links { display: flex; justify-content: space-between; gap: 12px; margin-top: 12px; }
 .login-links .mobile-link { margin: 0; }
 @media (max-width: 350px) { .login-mascot { width: 105px; height: 105px; } .login-welcome .mobile-title { font-size: 22px; } }
+
+.login-page{background:#fffaf0;min-height:100vh}
+.login-hero{position:relative;overflow:hidden;background:#fff0cd;color:#18392f;padding-bottom:117px}
+.login-hero .campus{position:absolute;width:100%;height:180px;bottom:0;left:0}
+.login-hero-content,.login-brand{position:relative;z-index:1}
+.login-hero-content{margin-top:21px}
+.login-eyebrow,.login-welcome p{color:#485444}
+.login-mascot{width:118px;height:118px;filter:drop-shadow(0 7px 7px #6c501018)}
+.login-content{margin-top:-44px;padding-bottom:32px;z-index:2}
+.login-card{border-radius:24px;box-shadow:0 12px 30px #6238030d}
+.login-card-heading text{color:#53625d}
+@media(min-width:620px){.login-hero{border-radius:0 0 25px 25px;max-width:480px;margin:auto;padding-inline:24px}}
 </style>

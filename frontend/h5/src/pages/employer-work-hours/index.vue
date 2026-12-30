@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ApiError, errorMessage, isDemoMode } from '@xiaofeng/api'
+import { ApiError, errorMessage } from '@xiaofeng/api'
 import { auditWork, getOvertime, getWork, resolveDispute, submitOvertime, workDetail, workLabels,
   type Extra, type ExtraReview, type OvertimeCase, type TimeInterval, type WorkHours } from '@xiaofeng/api/attendance'
 import { beijingInput, chinaTime, timeLabel } from '@xiaofeng/api/recruitment'
 import { businessMonth } from '@xiaofeng/api/settlement'
 import { ref } from 'vue'
+import StudentNav from '../../components/StudentNav.vue'
 import { useH5PageQuery } from '../../components/useH5PageQuery'
 import { NativeActionButton, NativeForm, NativeTextInput } from '../../components/nativeControls'
 
@@ -43,6 +44,11 @@ async function load() {
   const version = ++sequence
   busy.value = true
   error.value = ''
+  editing.value = undefined
+  currentCase.value = undefined
+  items.value = []
+  cases.value = []
+  total.value = 0
   try {
     if (focused.value) {
       const { data } = await workDetail(focused.value)
@@ -50,8 +56,8 @@ async function load() {
     } else if (todo.value === 'OVERTIME') {
       const { data } = await getOvertime('employer', { month: month.value, status: 'PENDING', page: page.value })
       if (version === sequence) { items.value = []; cases.value = data.items; total.value = data.total }
-    } else if (todo.value === 'PENDING_UNIT') {
-      const { data } = await getWork('employer', { month: month.value, status: 'PENDING_UNIT', page: page.value })
+    } else if (todo.value === 'PENDING_UNIT' || todo.value === 'DISPUTED') {
+      const { data } = await getWork('employer', { month: month.value, status: todo.value, page: page.value })
       if (version === sequence) { items.value = data.items; cases.value = []; total.value = data.total }
     } else {
       const [work, overtime] = await Promise.all([
@@ -114,7 +120,7 @@ function save() {
         approvedIntervals: item.decision === 'APPROVE' ? wire(item.intervals) : undefined }
     })
     await auditWork(row.workHoursId, decisions, opinion.value.trim() || undefined)
-    return isDemoMode() ? '已模拟中心复核并公示月单，请切换至学生查看个人结算' : '已提交中心复核'
+    return '已提交中心复核'
   })
 }
 function saveOvertime() {
@@ -133,19 +139,26 @@ function saveOvertime() {
 useH5PageQuery('/pages/employer-work-hours/index', query => {
   focused.value = query.workHoursId ?? ''
   todo.value = query.status ?? ''
+  page.value = 1
+  feedback.value = ''
   month.value = query.month && /^\d{4}-\d{2}$/.test(query.month) ? query.month : todo.value ? '' : businessMonth()
 }, load)
 </script>
 
 <template>
   <view class="mobile-page">
-    <view class="mobile-header"><h1 class="mobile-title">{{ todo === 'OVERTIME' ? '待裁定超额工时' : todo === 'PENDING_UNIT' ? '待审核工时' : '工时审核' }}</h1></view>
+    <view class="mobile-header"><h1 class="mobile-title">{{ focused ? '工时详情' : todo === 'OVERTIME' ? '待裁定超额工时' : todo === 'PENDING_UNIT' ? '待审核工时' : todo === 'DISPUTED' ? '工时异议' : '工时审核' }}</h1></view>
+    <StudentNav employer />
     <main class="mobile-content">
       <navigator class="mobile-link mobile-stack" url="/pages/employer-shifts/index" open-type="redirect">返回用工方班次</navigator>
-      <NativeActionButton v-if="focused" class="mobile-link" @click="focused = ''; load()">查看本单位全部工时</NativeActionButton>
+      <NativeActionButton v-if="focused" class="mobile-link" @click="focused = ''; todo = ''; load()">查看本单位全部工时</NativeActionButton>
       <NativeForm v-else class="mobile-card mobile-stack" @submit.prevent="page = 1; load()">
         <view class="mobile-field"><text>月份</text><NativeTextInput v-model="month" type="month" aria-label="月份" class="mobile-input" /></view>
-        <NativeActionButton type="submit" class="mobile-primary">查询工时</NativeActionButton>
+        <view class="mobile-actions mobile-stack">
+          <NativeActionButton v-for="filter in [{key:'',name:'全部'},{key:'PENDING_UNIT',name:'待审核'},{key:'DISPUTED',name:'异议'},{key:'OVERTIME',name:'超额'}]" :key="filter.name"
+            class="mobile-choice" :class="{chosen: todo === filter.key}" :aria-pressed="todo === filter.key" :disabled="busy || saving" @click="todo = filter.key; page = 1; load()">{{ filter.name }}</NativeActionButton>
+        </view>
+        <NativeActionButton type="submit" class="mobile-primary" :disabled="busy || saving">查询工时</NativeActionButton>
       </NativeForm>
       <p v-if="busy" role="status">正在读取工时</p>
       <p v-if="error" class="mobile-error" role="alert">{{ error }}</p>
@@ -155,9 +168,10 @@ useH5PageQuery('/pages/employer-work-hours/index', query => {
         <h2 class="mobile-card-title">班次 {{ item.shiftId }} · 学生 {{ item.studentId }}</h2>
         <p class="mobile-status">{{ workLabels[item.status] }}</p>
         <p>班内 {{ item.inShiftMinutes }} 分钟 · 额外 {{ item.extraMinutes }} 分钟</p>
-        <p v-if="item.finalPayableMinutes !== undefined">计薪 {{ item.finalPayableMinutes }} 分钟</p>
+        <p v-if="item.finalPayableMinutes != null">计薪 {{ item.finalPayableMinutes }} 分钟</p>
         <p v-if="item.dispute" class="mobile-hint">学生异议 {{ item.dispute.reason }}</p>
-        <NativeActionButton v-if="item.status === 'PENDING_UNIT' || item.status === 'DISPUTED'" class="mobile-choice"
+        <navigator v-if="!focused" class="mobile-link" :url="'/pages/employer-work-hours/index?workHoursId=' + item.workHoursId">查看工时详情</navigator>
+        <NativeActionButton v-if="editing?.workHoursId !== item.workHoursId && (item.status === 'PENDING_UNIT' || item.status === 'DISPUTED')" class="mobile-choice"
           :disabled="saving" @click="review(item)">{{ item.status === 'DISPUTED' ? '处理异议' : '审核工时' }}</NativeActionButton>
         <NativeForm v-if="editing?.workHoursId === item.workHoursId" class="mobile-subsection" @submit.prevent="save">
           <view v-for="extra in (item.status === 'DISPUTED' ? [] : extras)" :key="extra.source.extraId" class="mobile-subsection">
@@ -192,6 +206,7 @@ useH5PageQuery('/pages/employer-work-hours/index', query => {
           </template>
           <view class="mobile-field mobile-subsection"><text>处理意见</text><NativeTextInput v-model="opinion" aria-label="处理意见" class="mobile-input" maxlength="1000" /></view>
           <NativeActionButton type="submit" class="mobile-primary" :disabled="saving">{{ item.status === 'DISPUTED' ? '保存异议处理' : '提交单位审核' }}</NativeActionButton>
+          <NativeActionButton class="mobile-link" :disabled="saving" @click="editing = undefined">取消</NativeActionButton>
         </NativeForm>
       </view>
       <view v-if="cases.length" class="mobile-card mobile-stack">

@@ -1,6 +1,5 @@
+import { miniFiles, type ProofFile } from './miniFiles'
 import { clearMiniSession, isMiniProgram, miniRequest } from './miniTransport'
-import { demoRequest, DemoError } from './demo'
-declare const __XIAOFENG_MINI_DEMO__: boolean
 
 export interface ApiResponse<T> {
   code: string
@@ -59,6 +58,8 @@ export class ApiError extends Error {
 
 let csrfRequest: Promise<CsrfToken> | undefined
 
+export function clearCsrf() { csrfRequest = undefined }
+
 export function csrf(): Promise<CsrfToken> {
   if (!csrfRequest) {
     csrfRequest = request<CsrfToken>('/auth/csrf').then(({ data }) => data).catch((error: unknown) => {
@@ -75,21 +76,8 @@ interface RequestOptions {
   form?: FormData
 }
 
-export function isDemoMode(): boolean {
-  return (typeof __XIAOFENG_MINI_DEMO__ !== 'undefined' && __XIAOFENG_MINI_DEMO__) ||
-    import.meta.env.VITE_DEMO_MODE === 'true'
-}
-
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<ApiResponse<T>> {
   const method = options.method ?? 'GET'
-  if (isDemoMode()) {
-    try {
-      return { code: 'OK', message: '本地演示', data: await demoRequest(path, method, options.json) as T, traceId: 'local-demo' }
-    } catch (failure) {
-      if (failure instanceof DemoError) throw new ApiError(failure.status, failure.code, failure.message)
-      throw failure
-    }
-  }
   if (isMiniProgram()) {
     if (options.form) throw new ApiError(0, 'UNSUPPORTED', '请在网页端办理文件上传')
     const headers: Record<string, string> = { Accept: 'application/json' }
@@ -107,7 +95,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     const body = response.data as ApiResponse<T> | undefined
     if (response.statusCode < 200 || response.statusCode >= 300 || body?.code !== 'OK') {
       if (body?.code === 'UNAUTHENTICATED' || body?.code === 'CSRF_INVALID') csrfRequest = undefined
-      if (body?.code === 'UNAUTHENTICATED') clearMiniSession()
+      if (body?.code === 'UNAUTHENTICATED') { clearMiniSession(); clearHelpHistory() }
       const details = body?.data as { fields?: FieldIssue[] } | undefined
       throw new ApiError(response.statusCode, body?.code ?? 'SERVICE_UNAVAILABLE',
         body?.message ?? '服务暂时无法响应，请重试', body?.traceId ?? '', details?.fields ?? [])
@@ -150,6 +138,7 @@ export async function readResponse<T>(response: Response): Promise<ApiResponse<T
     if (body?.code === 'UNAUTHENTICATED' || body?.code === 'CSRF_INVALID') {
       csrfRequest = undefined
     }
+    if (body?.code === 'UNAUTHENTICATED') clearHelpHistory()
     const details = body?.data as { fields?: FieldIssue[] } | undefined
     throw new ApiError(response.status, body?.code ?? 'SERVICE_UNAVAILABLE',
       body?.message ?? '服务暂时无法响应，请重试',
@@ -159,9 +148,14 @@ export async function readResponse<T>(response: Response): Promise<ApiResponse<T
   return body
 }
 
+function clearHelpHistory() {
+  try { if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem('xiaofeng.help.v1') } catch { /* storage unavailable */ }
+}
+
 export async function signIn(username: string, password: string): Promise<SessionUser> {
   const result = await request<SessionUser>('/auth/login', { method: 'POST', json: { username, password } })
   csrfRequest = undefined
+  clearHelpHistory()
   return result.data
 }
 
@@ -169,6 +163,7 @@ export async function signOut(): Promise<void> {
   await request<null>('/auth/logout', { method: 'POST' })
   csrfRequest = undefined
   clearMiniSession()
+  clearHelpHistory()
 }
 
 export function currentUser() {
@@ -229,7 +224,8 @@ export function registerStudent(input: StudentForm & RegistrationAccount) {
   return request<Qualification>('/auth/registrations/student', { method: 'POST', json: input })
 }
 
-export function registerEmployer(input: EmployerForm & RegistrationAccount, proof?: File) {
+export function registerEmployer(input: EmployerForm & RegistrationAccount, proof?: ProofFile) {
+  if (isMiniProgram()) return submitMiniQualification('/auth/registrations/employer', input, proof)
   return request<Qualification>('/auth/registrations/employer', {
     method: 'POST', form: multipartQualification(input, proof),
   })
@@ -239,17 +235,29 @@ export function myQualification() {
   return request<Qualification>('/me/qualification')
 }
 
-export function resubmitQualification(input: StudentForm | EmployerForm, proof?: File) {
-  if (isDemoMode()) return request<Qualification>('/me/qualification/resubmit', { method: 'POST', json: input })
+export function resubmitQualification(input: StudentForm | EmployerForm, proof?: ProofFile) {
+  if (isMiniProgram()) return submitMiniQualification('/me/qualification/resubmit', input, proof)
   return request<Qualification>('/me/qualification/resubmit', {
     method: 'POST', form: multipartQualification(input, proof),
   })
 }
 
-function multipartQualification(input: StudentForm | EmployerForm, proof?: File) {
+async function submitMiniQualification(path: string, input: object, proof?: ProofFile) {
+  const token = await csrf()
+  const raw = await miniFiles.submit(path, input, token.headerName, token.token, proof)
+    .catch((e: Error) => { throw new ApiError(0, 'NETWORK_ERROR', e.message) })
+  const body = raw.data as ApiResponse<Qualification>
+  if (body?.code !== 'OK' || raw.statusCode >= 400) {
+    if (body?.code === 'CSRF_INVALID' || body?.code === 'UNAUTHENTICATED') csrfRequest = undefined
+    throw new ApiError(raw.statusCode, body?.code || 'UPLOAD_FAILED', body?.message || '提交资料失败', body?.traceId)
+  }
+  return body
+}
+
+function multipartQualification(input: StudentForm | EmployerForm, proof?: ProofFile) {
   const form = new FormData()
   form.append('form', new Blob([JSON.stringify(input)], { type: 'application/json' }))
-  if (proof) form.append('proof', proof)
+  if (proof && !('path' in proof)) form.append('proof', proof)
   return form
 }
 
@@ -283,6 +291,7 @@ export function updateHardship(applicationId: string, recognized: boolean) {
 }
 
 export async function downloadResource(path: string, defaultName: string) {
+  if (isMiniProgram()) return miniFiles.open(path).catch(() => { throw new ApiError(0,'DOWNLOAD_FAILED','无法打开文件，请重试') })
   let response: Response
   try {
     response = await fetch('/api' + path, { credentials: 'same-origin' })

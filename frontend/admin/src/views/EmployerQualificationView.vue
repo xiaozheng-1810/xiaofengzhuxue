@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { downloadQualificationProof, myQualification, qualificationLabels, type Qualification } from '@xiaofeng/api'
+import { timeLabel } from '@xiaofeng/api/recruitment'
 import { ElAlert, ElButton, ElDescriptions, ElDescriptionsItem, ElTag, ElTimeline, ElTimelineItem } from 'element-plus'
 import { onMounted, ref } from 'vue'
 import EmployerQualificationForm from '../components/EmployerQualificationForm.vue'
@@ -55,7 +56,7 @@ onMounted(load)
       <ElButton v-if="application.employer?.hasProof" link type="primary" @click="download(application.applicationId)">下载经营证明</ElButton>
       <h2>审核历史</h2>
       <ElTimeline>
-        <ElTimelineItem v-for="(event, index) in application.history" :key="index" :timestamp="event.at">
+        <ElTimelineItem v-for="(event, index) in application.history" :key="index" :timestamp="timeLabel(event.at)">
           {{ qualificationLabels[event.status] }} <span v-if="event.reason"> · {{ event.reason }}</span>
         </ElTimelineItem>
       </ElTimeline>

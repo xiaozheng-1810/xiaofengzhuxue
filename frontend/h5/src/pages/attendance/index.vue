@@ -1,11 +1,65 @@
 <script setup lang="ts">
-import { ApiError, errorMessage, isDemoMode } from '@xiaofeng/api'
-import { addMakeup, attendanceLabels, myAttendance, myAttendanceDetail, type Action, type Attendance } from '@xiaofeng/api/attendance'
-import { beijingInput, chinaTime, timeLabel } from '@xiaofeng/api/recruitment'
+import { ApiError, errorMessage } from '@xiaofeng/api'
+import { punchWindow, locateOnce } from '../../components/punchWindow'
+import { onShow, onHide, onUnload } from '@dcloudio/uni-app'
+import { locationIssues, punchAtAssignment, addMakeup, attendanceLabels, myAttendance, myAttendanceDetail, type Action, type Attendance } from '@xiaofeng/api/attendance'
+import { chinaTime, timeLabel, getMyShift, type MyShift } from '@xiaofeng/api/recruitment'
 import { reactive, ref } from 'vue'
 import StudentNav from '../../components/StudentNav.vue'
 import { useH5PageQuery } from '../../components/useH5PageQuery'
 import { NativeActionButton, NativeForm, NativeTextInput } from '../../components/nativeControls'
+
+const now = ref(Date.now())
+const punching = ref('')
+let tick: ReturnType<typeof setInterval> | undefined
+let generation = 0
+function stop() {
+  generation++
+  clearInterval(tick)
+  punching.value = ''
+}
+onHide(stop)
+onUnload(stop)
+onShow(() => {
+  now.value = Date.now()
+  clearInterval(tick)
+  tick = setInterval(() => { now.value = Date.now() }, 1000)
+})
+
+function period(time:number) { return timeLabel(new Date(time).toISOString()).slice(5) }
+function punchPeriod(item: Attendance) {
+  const win = punchWindow(item, now.value)
+  return '签到 ' + period(win.inStart) + ' 至 ' + period(win.end) + ' 前'
+}
+function exitPeriod(item: Attendance) {
+  const win = punchWindow(item, now.value)
+  return '签退 ' + period(win.outStart) + (item.checkInAt ? ' 后' : ' 起') + ' 至 ' + period(win.outEnd)
+}
+async function punch(item:Attendance,action:Action){
+  if (punching.value || saving.value) return
+  const current = generation
+  const eligible=()=>{const w=punchWindow(item, Date.now());return action==='CHECK_IN'?w.canIn:w.canOut}
+  if (!eligible()) { error.value='当前不在可打卡时段，请刷新记录';return }
+  error.value='';feedback.value='';punching.value=item.assignmentId
+  try {
+    const locationStatus=await locateOnce()
+    if(current!==generation)return
+    if(!eligible()){error.value='已超出打卡时段，请刷新记录';return}
+    const requestId='punch-'+item.assignmentId+'-'+action
+    const {data}=await punchAtAssignment(item.assignmentId,{action,locationStatus,requestId})
+    if(current!==generation)return
+    if(data.attendance?.assignmentId!==item.assignmentId || data.action!==action || !data.recordedAt) {
+      error.value='未取得有效打卡回执，请重新查询记录';return
+    }
+    feedback.value=(action==='CHECK_IN'?'已签到':'已签退')+' · '+timeLabel(data.recordedAt)+(locationStatus==='LOCATED'?'':' · 定位异常')
+    await load()
+  } catch(e){
+    if(current!==generation)return
+    error.value=e instanceof ApiError && [404,405].includes(e.status)
+      ? '定位打卡服务尚未接通或排班已失效，本次未确认。请刷新考勤。'
+      : errorMessage(e)+'，请先刷新考勤记录'
+  } finally {if(current===generation)punching.value=''}
+}
 
 const items = ref<Attendance[]>([])
 const loading = ref(false)
@@ -17,28 +71,39 @@ const form = reactive<{action:Action; occurredAt:string; reason:string}>({ actio
 const page = ref(1)
 const total = ref(0)
 const focused = ref('')
+const shift=ref<MyShift>()
+let version=0
 
 async function load() {
+  const seq=++version
+  shift.value=undefined
   loading.value = true
   error.value = ''
+  items.value = []
   try {
     if (focused.value) {
-      items.value = [(await myAttendanceDetail(focused.value)).data]
+      const {data}=await myAttendanceDetail(focused.value)
+      if(seq!==version)return
+      items.value=[data]
+      const match=await getMyShift(data.shiftId).catch(()=>undefined)
+      if(seq!==version)return
+      if(match?.data.assignment?.assignmentId===data.assignmentId)shift.value=match.data
       total.value = 1
       return
     }
     const { data } = await myAttendance(page.value)
+    if(seq!==version)return
     items.value = data.items
     total.value = data.total
   } catch (failure) {
     if (failure instanceof ApiError && failure.code === 'UNAUTHENTICATED') uni.reLaunch({url:'/pages/login/index'})
     else if (failure instanceof ApiError && failure.code === 'QUALIFICATION_REQUIRED') uni.redirectTo({url:'/pages/qualification/index'})
     error.value = errorMessage(failure)
-  } finally { loading.value = false }
+  } finally { if(seq===version)loading.value = false }
 }
 
 function canMakeup(item: Attendance, action: Action) {
-  const time = Date.now()
+  const time = now.value
   return ['PENDING','PARTIAL','NEEDS_REVIEW'].includes(item.status)
     && time >= Date.parse(item.endAt) && time < Date.parse(item.makeupDeadlineAt)
     && (action === 'CHECK_IN' ? !item.effectiveCheckInAt : !item.effectiveCheckOutAt)
@@ -47,7 +112,7 @@ function canMakeup(item: Attendance, action: Action) {
 
 function edit(item: Attendance, action: Action) {
   editing.value = item.assignmentId
-  Object.assign(form, { action, occurredAt:isDemoMode() ? beijingInput(item.endAt).slice(0,16) : '', reason:'' })
+  Object.assign(form, { action, occurredAt:'', reason:'' })
 }
 
 async function save() {
@@ -64,14 +129,13 @@ async function save() {
   finally { saving.value = false }
 }
 
-useH5PageQuery('/pages/attendance/index', query => { focused.value = query.assignmentId ?? '' }, load)
+useH5PageQuery('/pages/attendance/index', query => { focused.value = query.assignmentId ?? '';page.value=1;feedback.value='';editing.value='' }, load)
 </script>
 
 <template>
   <view class="mobile-page">
     <view class="mobile-header"><h1 class="mobile-title">考勤</h1></view><StudentNav />
     <main class="mobile-content">
-      <navigator class="mobile-primary mobile-stack" url="/pages/camera/index?mode=attendance">扫码考勤</navigator>
       <NativeActionButton v-if="focused" class="mobile-link mobile-stack" @click="focused = ''; load()">查看全部考勤</NativeActionButton>
       <p v-if="loading" role="status">正在读取考勤</p>
       <p v-if="error" class="mobile-error" role="alert">{{ error }}</p>
@@ -80,8 +144,21 @@ useH5PageQuery('/pages/attendance/index', query => { focused.value = query.assig
       <p v-if="!loading && !error && !items.length" role="status">暂无考勤记录</p>
       <view v-for="item in items" :key="item.assignmentId" class="mobile-card mobile-stack">
         <h2 class="mobile-card-title">{{ timeLabel(item.startAt) }} 至 {{ timeLabel(item.endAt) }}</h2>
+        <p v-if="shift">{{shift.postTitle}} · {{shift.location.name}} · {{shift.location.address}}</p>
+        <navigator v-else-if="!focused" :url="'/pages/attendance/index?assignmentId='+item.assignmentId" class="mobile-link">班次 {{item.shiftId}} · 查看考勤详情</navigator>
         <p class="mobile-status">{{ attendanceLabels[item.status] }}</p>
-        <p v-if="item.flags.length">{{ item.flags.map(flag => attendanceLabels[flag]).join(' · ') }}</p>
+        <view v-if="['PENDING','PARTIAL'].includes(item.status)" class="mobile-stack">
+          <p>{{ punchPeriod(item) }}</p><p>{{ exitPeriod(item) }}</p>
+          <p class="mobile-hint">北京时间 · 点击打卡时定位，不限制距离。定位失败将标记异常。当前定位接口待接入，提交后请以考勤记录为准。</p>
+          <view class="mobile-switch">
+            <NativeActionButton class="mobile-choice" :disabled="!!punching || saving || !punchWindow(item,now).canIn" @click="punch(item,'CHECK_IN')">手动签到</NativeActionButton>
+            <NativeActionButton class="mobile-choice" :disabled="!!punching || saving || !punchWindow(item,now).canOut" @click="punch(item,'CHECK_OUT')">手动签退</NativeActionButton>
+          </view>
+          <text v-if="punching === item.assignmentId" role="status">正在定位并等待服务器确认…</text>
+        </view>
+        <p v-if="locationIssues(item)">定位异常 · {{locationIssues(item)}}</p>
+        <p v-if="item.locationReview">单位核实 · {{item.locationReview.opinion}}</p>
+        <p v-if="item.flags.length">{{ item.flags.filter(flag=>!flag.includes('LOCATION')).map(flag => attendanceLabels[flag]||flag).join(' · ') }}</p>
         <p>签到 {{ item.checkInAt ? timeLabel(item.checkInAt) : '—' }} · 签退 {{ item.checkOutAt ? timeLabel(item.checkOutAt) : '—' }}</p>
         <p>核实时间 {{ item.effectiveCheckInAt ? timeLabel(item.effectiveCheckInAt) : '—' }} 至 {{ item.effectiveCheckOutAt ? timeLabel(item.effectiveCheckOutAt) : '—' }}</p>
         <p class="mobile-hint">补报截止 {{ timeLabel(item.makeupDeadlineAt) }}</p>

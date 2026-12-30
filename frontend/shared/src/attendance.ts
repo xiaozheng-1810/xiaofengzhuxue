@@ -28,6 +28,9 @@ export interface Attendance {
   makeupDeadlineAt: string
   status: 'PENDING' | 'PARTIAL' | 'NEEDS_REVIEW' | 'VERIFIED' | 'NO_SHOW' | 'VOID'
   flags: string[]
+  checkInLocationStatus?: LocationStatus
+  checkOutLocationStatus?: LocationStatus
+  locationReview?: { reviewedAt:string; opinion:string }
   makeupRequests: Makeup[]
 }
 export interface TimeInterval { startAt: string; endAt: string }
@@ -84,6 +87,7 @@ export interface OvertimeCase {
 
 export const attendanceLabels: Record<string, string> = {
   PENDING:'待打卡', PARTIAL:'部分打卡', NEEDS_REVIEW:'考勤待核实', VERIFIED:'已核实', NO_SHOW:'未到岗', VOID:'已作废',
+  LOCATION_ABNORMAL:'定位异常', CHECK_IN_LOCATION_ABNORMAL:'签到定位异常', CHECK_OUT_LOCATION_ABNORMAL:'签退定位异常',
   LATE:'迟到', EARLY_LEAVE:'早退', MISSING_IN:'缺签到', MISSING_OUT:'缺签退',
 }
 export const workLabels: Record<string, string> = {
@@ -93,11 +97,22 @@ export const workLabels: Record<string, string> = {
 
 const part = encodeURIComponent
 
-export function findMatches(qrToken: string, action: Action) {
-  return request<{candidates: Candidate[]; requiresSelection: boolean}>('/check-ins/matches', { method:'POST', json:{qrToken,action} })
+export type LocationStatus = 'LOCATED' | 'DENIED' | 'TIMEOUT' | 'UNAVAILABLE'
+export function punchAtAssignment(id: string, input: {action: Action; locationStatus: LocationStatus; requestId: string}) {
+  return request<{attendance: Attendance; action: Action; recordedAt: string}>(
+    '/me/assignments/' + part(id) + '/punches', {method:'POST',json:input})
 }
-export function punch(input: {qrToken: string; action: Action; assignmentId?: string; requestId: string}) {
-  return request<{ attendance: Attendance; action: Action; recordedAt: string }>('/check-ins', {method:'POST',json:input})
+export function locationIssues(item:Attendance):string {
+  const label=(status?:LocationStatus) => status==='DENIED'?'未授权':status==='TIMEOUT'?'定位超时':status==='UNAVAILABLE'?'定位不可用':''
+  const input=label(item.checkInLocationStatus)
+  const output=label(item.checkOutLocationStatus)
+  const details=[input?'签到 · '+input:'',output?'签退 · '+output:''].filter(Boolean)
+  return details.join('，') || item.flags.filter(key=>key.includes('LOCATION')).map(key=>attendanceLabels[key]||'定位异常').join('，')
+}
+
+export function reviewLocation(assignmentId:string,opinion:string){
+  return request<Attendance>('/employer/assignments/'+part(assignmentId)+'/attendance/location-review',
+    {method:'POST',json:{opinion}})
 }
 export function myAttendance(page = 1) { return request<Page<Attendance>>(queryPath('/me/attendances',{page})) }
 export function myAttendanceDetail(id: string) { return request<Attendance>('/me/attendances/' + part(id)) }

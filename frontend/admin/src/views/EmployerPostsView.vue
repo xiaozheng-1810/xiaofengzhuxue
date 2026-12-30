@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { downloadResource, type DictionaryItem } from '@xiaofeng/api'
+import type { DictionaryItem } from '@xiaofeng/api'
+import NavigationIcon from '../components/NavigationIcon.vue'
 import { addShifts, cancelShift, chinaTime, createPost, decideApplication, decideLeave, getCategories,
   getEmployerPost, getEmployerPosts, getEmployerShifts, getLocations, getRoster, listApplications, listLeaves, listShiftChanges, proposeShiftChange,
   sendInvitations, setPublication, shiftChangeLabels, submitPost, timeLabel, updatePost,
@@ -7,7 +8,7 @@ import { addShifts, cancelShift, chinaTime, createPost, decideApplication, decid
 import { ElAlert, ElButton, ElDialog, ElForm, ElFormItem, ElInput, ElInputNumber, ElMessageBox,
   ElOption, ElPagination, ElSelect, ElTable, ElTableColumn, ElTag, vLoading } from 'element-plus'
 import { getShiftTodoItems, getTodoShifts, shiftTodo, todoLabels } from '@xiaofeng/api/dashboard'
-import { onMounted, reactive, ref } from 'vue'
+import { nextTick, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useRequestFeedback } from '../useRequestFeedback'
 
@@ -22,6 +23,12 @@ const locations = ref<Location[]>([])
 const page = ref(1)
 const total = ref(0)
 const keyword = ref('')
+const status = ref(route.query.status === 'PUBLISHED' ? 'PUBLISHED' : '')
+const shiftPanel = ref<HTMLElement>()
+const detailHeading = ref<HTMLElement>()
+const shiftPage = ref(1)
+const shiftTotal = ref(0)
+const listBusy = ref(false)
 const loading = ref(false)
 const saving = ref(false)
 const error = ref('')
@@ -49,39 +56,60 @@ const form = reactive({ title: '', description: '', eligibility: '', categoryId:
 const statusNames = { DRAFT: '草稿', PENDING_REVIEW: '待审核', RETURNED: '已退回', PUBLISHED: '已发布', UNPUBLISHED: '已下架' }
 const applicationNames = { PENDING: '待录用', WAITLISTED: '候补', HIRED: '已录用', REJECTED: '已拒绝', WITHDRAWN: '已撤回', CLOSED: '已关闭' }
 let changeNo = 0
+let listSequence = 0
+
+function filter() {
+  page.value = 1
+  selected.value = undefined
+  shift.value = undefined
+  void load()
+}
 
 async function load() {
+  const sequence = ++listSequence
   loading.value = true
   error.value = ''
   try {
     if (todo.value) {
       const { data } = await getTodoShifts(todo.value, page.value)
+      if (sequence !== listSequence) return
       shifts.value = data.items
       total.value = data.total
       return
     }
     const [{ data }, categoriesResponse, locationsResponse] = await Promise.all([
-      getEmployerPosts({ page: page.value, keyword: keyword.value.trim() }), getCategories(), getLocations({pageSize:100}),
+      getEmployerPosts({ page: page.value, keyword: keyword.value.trim(), status: status.value }), getCategories(), getLocations({pageSize:100}),
     ])
+    if (sequence !== listSequence) return
     posts.value = data.items
     total.value = data.total
     categories.value = categoriesResponse.data
     locations.value = locationsResponse.data.items
     const active = posts.value.find(item => item.postId === selected.value?.postId)
     if (active) selected.value = active
-  } catch (failure) { error.value = report(failure) }
-  finally { loading.value = false }
+  } catch (failure) { if (sequence === listSequence) error.value = report(failure) }
+  finally { if (sequence === listSequence) loading.value = false }
 }
 
-async function view(post: Post) {
+async function view(post: Post, requestedPage = 1) {
   selected.value = post
   const current = ++changeNo
+  shiftPage.value = requestedPage
+  shiftTotal.value = 0
+  listBusy.value = true
+  shiftLoading.value = false
   shift.value = undefined
   shifts.value = []
+  await nextTick()
+  shiftPanel.value?.scrollIntoView({ block: 'start' })
   try {
-    const { data } = await getEmployerShifts({postId: post.postId, pageSize: 100})
-    if (current === changeNo) shifts.value = data.items
+    const { data } = await getEmployerShifts({ postId: post.postId, page: requestedPage, pageSize: 20 })
+    if (current === changeNo) {
+      shifts.value = data.items
+      shiftTotal.value = data.total
+    }
   } catch (failure) { if (current === changeNo) error.value = report(failure) }
+  finally { if (current === changeNo) listBusy.value = false }
 }
 
 function edit(post?: Post) {
@@ -106,6 +134,11 @@ async function save() {
       categoryId: form.categoryId, locationId: form.locationId, hourlyRate: form.hourlyRate.trim(), subsidy }
     const result = editId.value ? await updatePost(editId.value, input) : await createPost(input)
     editOpen.value = false
+    if (!editId.value) {
+      page.value = 1
+      keyword.value = ''
+      status.value = ''
+    }
     await load()
     await view(result.data)
     feedback.value = '岗位资料已保存'
@@ -118,12 +151,21 @@ async function postAction(post: Post, action: 'submit' | 'publish' | 'unpublish'
   saving.value = true
   error.value = ''
   try {
+    if (action === 'unpublish') {
+      await ElMessageBox.confirm('下架后将关闭未录用的报名和补位邀请，已录用排班保留。', '确认下架岗位', {
+        confirmButtonText: '确认下架', cancelButtonText: '取消', type: 'warning',
+      })
+    }
     if (action === 'submit') await submitPost(post.postId)
     else await setPublication(post.postId, action === 'publish')
     feedback.value = action === 'submit' ? '已送交资助管理中心审核' : action === 'publish' ? '岗位已重新上架' : '岗位已下架'
     await load()
-    if (selected.value?.postId === post.postId) await view(selected.value)
-  } catch (failure) { error.value = report(failure) }
+    if (selected.value?.postId === post.postId) {
+      await view((await getEmployerPost(post.postId)).data, shiftPage.value)
+    }
+  } catch (failure) {
+    if (failure !== 'cancel' && failure !== 'close') error.value = report(failure)
+  }
   finally { saving.value = false }
 }
 
@@ -170,6 +212,8 @@ async function openShift(item: Shift, requestedPage = 1) {
   shiftLoading.value = true
   error.value = ''
   candidates.value = []; roster.value = []; leaves.value = []; changes.value = []
+  await nextTick()
+  detailHeading.value?.scrollIntoView({ block: 'start' })
   try {
     if (todo.value) {
       const data = await getShiftTodoItems(todo.value, item.shiftId, requestedPage)
@@ -192,6 +236,7 @@ async function openShift(item: Shift, requestedPage = 1) {
       leaves.value = l.data.items
       changes.value = c.data.items
       shift.value = r.data.shift
+      shifts.value = shifts.value.map(row => row.shiftId === item.shiftId ? r.data.shift : row)
     }
   } catch (failure) { if (current === changeNo) error.value = report(failure) }
   finally { if (current === changeNo) shiftLoading.value = false }
@@ -271,16 +316,10 @@ function move() {
   })
 }
 
-async function locationQr() {
-  const id = selected.value?.approvedTerms?.locationId ?? selected.value?.draft.locationId
-  if (!id) return
-  try { await downloadResource('/employer/locations/' + encodeURIComponent(id) + '/qr-code', '固定地点码.png') }
-  catch (failure) { error.value = report(failure) }
-}
-
 onMounted(async () => {
   await load()
   if (todo.value) return
+  if (route.query.create === '1' && !error.value) edit()
   try {
     const shiftId = route.query.shiftId
     const postId = route.query.postId
@@ -298,13 +337,22 @@ onMounted(async () => {
 <template>
   <section>
     <div class="page-heading">
-      <h1>{{ todo ? todoLabels[todo] : '岗位管理' }}</h1><ElButton v-if="!todo" type="primary" @click="edit()">新增岗位</ElButton>
+      <h1>{{ todo ? todoLabels[todo] : '岗位管理' }}</h1>
+      <ElButton v-if="!todo" type="primary" size="large" :disabled="loading" @click="edit()">
+        <NavigationIcon name="add" />新增岗位
+      </ElButton>
+      <RouterLink v-else to="/todos">返回待办清单</RouterLink>
     </div>
     <div v-if="feedback" class="success-notice" role="status">{{ feedback }}</div>
     <div v-if="error" class="error-row"><ElAlert :title="error" type="error" show-icon :closable="false" /><ElButton @click="load">重试</ElButton></div>
     <div v-if="!todo" class="content-panel">
-      <ElForm class="filters" @submit.prevent="page = 1; load()">
+      <ElForm class="filters" @submit.prevent="filter">
         <ElFormItem label="关键词" for="post-keyword"><ElInput id="post-keyword" v-model="keyword" placeholder="岗位名称或编号" clearable /></ElFormItem>
+        <ElFormItem label="状态" for="post-status">
+          <ElSelect id="post-status" v-model="status" clearable placeholder="全部状态" @change="filter">
+            <ElOption v-for="(label, value) in statusNames" :key="value" :value="value" :label="label" />
+          </ElSelect>
+        </ElFormItem>
         <ElButton type="primary" native-type="submit">查询</ElButton>
       </ElForm>
       <ElTable v-loading="loading" :data="posts" row-key="postId" empty-text="暂无岗位">
@@ -324,30 +372,37 @@ onMounted(async () => {
         </ElTableColumn>
       </ElTable>
       <ElPagination class="pagination" :current-page="page" :page-size="20" :total="total" layout="total, prev, pager, next"
-        @current-change="(value: number) => { page = value; load() }" />
+        @current-change="(value: number) => { page = value; selected = undefined; load() }" />
     </div>
 
-    <div v-if="todo || selected" class="content-panel section-panel">
+    <div v-if="todo || selected" ref="shiftPanel" class="content-panel section-panel" style="scroll-margin-top: 80px">
       <template v-if="selected && !todo">
       <h2>{{ selected.draft.title }} · 班次</h2>
       <div class="section-actions">
-        <ElButton type="primary" @click="newSchedule">配置班次</ElButton>
-        <ElButton @click="locationQr">下载固定地点码</ElButton>
+        <ElButton type="primary" :disabled="saving || selected.status === 'PENDING_REVIEW'" @click="newSchedule">配置班次</ElButton>
+        <ElButton v-if="!selected.approvedTerms || !selected.currentReviewId"
+          :disabled="saving || selected.status === 'PENDING_REVIEW' || listBusy || (!selected.approvedTerms && !shiftTotal)"
+          @click="postAction(selected, 'submit')">提交审核</ElButton>
+        <span v-if="selected.status === 'PENDING_REVIEW'">正在审核，审核结束后可继续排班。</span>
+        <span v-else-if="!selected.approvedTerms && !listBusy && !shiftTotal">首次提交审核前，请先配置班次。</span>
       </div>
       </template>
       <h2 v-else>待办班次</h2>
-      <ElTable v-loading="loading" :data="shifts" empty-text="暂无班次">
+      <ElTable v-loading="loading || listBusy" :data="shifts" empty-text="暂无班次">
         <ElTableColumn v-if="todo" label="班次编号" prop="shiftId" width="110" />
         <ElTableColumn label="开始" min-width="153"><template #default="{ row }">{{ timeLabel(row.startAt) }}</template></ElTableColumn>
         <ElTableColumn label="结束" min-width="153"><template #default="{ row }">{{ timeLabel(row.endAt) }}</template></ElTableColumn>
         <ElTableColumn label="报名截止" min-width="153"><template #default="{ row }">{{ timeLabel(row.applicationDeadlineAt) }}</template></ElTableColumn>
         <ElTableColumn label="空缺" prop="remainingSeats" width="84" />
+        <ElTableColumn label="状态" width="85"><template #default="{ row }">{{ row.status === 'CANCELLED' ? '已取消' : row.status === 'ENDED' ? '已结束' : '开放' }}</template></ElTableColumn>
         <ElTableColumn label="操作" min-width="140"><template #default="{ row }"><ElButton link type="primary" @click="openShift(row)">{{ todo ? '查看待办' : '查看报名与排班' }}</ElButton></template></ElTableColumn>
       </ElTable>
       <ElPagination v-if="todo" class="pagination" :current-page="page" :page-size="20" :total="total" layout="total, prev, pager, next"
         @current-change="(value: number) => { page = value; shift = undefined; load() }" />
+      <ElPagination v-else-if="shiftTotal > 20" class="pagination" :current-page="shiftPage" :page-size="20" :total="shiftTotal"
+        layout="total, prev, pager, next" @current-change="(value: number) => selected && view(selected, value)" />
       <template v-if="shift">
-        <h2 v-if="todo">班次 {{ shift.shiftId }} · {{ timeLabel(shift.startAt) }}</h2>
+        <h2 ref="detailHeading" style="scroll-margin-top: 80px">班次 {{ shift.shiftId }} · {{ timeLabel(shift.startAt) }}</h2>
         <template v-if="!todo || todo === 'APPLICATION' || todo === 'WAITLIST'">
         <div class="section-actions"><h3>报名与候补</h3><ElButton v-if="!todo && shift.status === 'OPEN'" type="danger" plain :disabled="saving" @click="cancel">整班取消</ElButton></div>
         <ElTable v-loading="shiftLoading" :data="candidates" empty-text="暂无报名">

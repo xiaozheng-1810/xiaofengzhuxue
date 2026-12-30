@@ -3,11 +3,12 @@ import { onHide, onShow } from '@dcloudio/uni-app'
 import { currentUser, ApiError, errorMessage, type SessionUser } from '@xiaofeng/api'
 import { ref, onBeforeUnmount } from 'vue'
 import HelpCenter from '../../../../shared/src/HelpCenter.vue'
-import type { Action } from '../../../../shared/src/help'
+import { historyOwner, type Action } from '../../../../shared/src/help'
 
 const actor = ref<SessionUser>()
 const help = ref<{ stop: () => void }>()
 const error = ref('')
+const checking = ref(true)
 const height = ref('')
 const top = ref(0)
 // #ifdef MP-WEIXIN
@@ -43,17 +44,24 @@ function visit(type: Action['type'], id = '') {
   }
   uni.navigateTo({ url: '/pages/' + paths[type] })
 }
-onHide(() => help.value?.stop())
+onHide(() => { checking.value = true; help.value?.stop() })
 onShow(async () => {
   error.value = ''
-  try { actor.value = (await currentUser()).data }
+  try {
+    const identity = (await currentUser()).data
+    if (!identity.roles.some(role => role === 'STUDENT' || role === 'EMPLOYER')) {
+      actor.value = undefined
+      error.value = '当前身份无法使用小蜂'
+    } else actor.value = identity
+  }
   catch (failure) { actor.value = undefined; error.value = report(failure) }
+  finally { checking.value = false }
 })
 </script>
 
 <template>
   <view class="bee-page" :style="{height,paddingTop:top+'px'}">
-    <HelpCenter v-if="actor" class="bee-host" :key="actor.accountId" ref="help" mobile :actor="actor" :report="report" :copy="copy" @back="back" @visit="visit" />
+    <HelpCenter v-if="actor" v-show="!checking" class="bee-host" :key="historyOwner(actor)" ref="help" mobile :actor="actor" :report="report" :copy="copy" @back="back" @visit="visit" />
     <view v-else class="mobile-content">
       <text role="status">{{ error || '正在打开小蜂…' }}</text>
       <navigator url="/pages/dashboard/index" open-type="redirect">返回首页</navigator>

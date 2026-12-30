@@ -1,0 +1,63 @@
+body{--ink:#19352f;--sea:#185446;--thin:#e5e9e6;--muted:#697772;--base:#f5f6f3;color:#192f29}
+header{padding:8px 2.3vw;background:#fffefa}header .tab button{font-weight:600;font-size:13px}
+.stage.wide{padding:0;background:var(--base);min-height:calc(100dvh - 63px)}
+.wide .desk{width:100%;border-radius:0;min-height:calc(100dvh - 63px);box-shadow:none;background:var(--base);font-size:14px;align-items:stretch}
+.rail{width:212px;flex:none;display:flex;flex-direction:column;background:#112f29;color:#e7f2ea;padding:26px 15px 18px;gap:3px}
+.rail .brand{margin:0 10px 22px;color:white;font-size:19px}.rail .brand img{width:36px}
+.rail .section{font-size:12px;font-weight:500;color:#9ab6ad;letter-spacing:1.4px;margin:19px 14px 6px}
+.rail button{display:flex;gap:13px;align-items:center;text-align:left;padding:0 14px;border-radius:9px;color:#d5e2dc;white-space:nowrap}
+.rail button svg{width:19px}.rail button:hover{color:white;background:#ffffff13}.rail .active{color:#192f2a;background:#ffd466;font-weight:bold}.rail .active:hover{background:#ffdc79;color:#192f2a}
+.rail .badge{margin-left:auto;font:600 12px Arial;border-radius:5px;background:#ffffff1a;padding:4px 6px}.rail .active .badge{background:#ffffff80}
+.rail .homeuser{margin-top:9px;padding:17px 7px 0;border-radius:0;border-top:1px solid #ffffff24}.homeuser small{display:block;color:#aac4bb;font-size:12px}
+.rail .end{margin-top:auto;min-height:24px}.mini .rail{width:72px;padding-inline:9px}.mini .rail button{justify-content:center}.mini .rail span,.mini .rail .section{display:none}
+.shell{width:0;flex:1;min-width:0}
+.toolbar{background:#fff;padding:10px 3%;height:65px;border-bottom:1px solid var(--thin)}
+.toolbar button{font-size:13px;border-radius:10px;padding:0 9px}.ava{width:36px;height:36px;border-radius:50%;display:inline-grid;place-items:center;color:#634512;background:#ffe8aa;font-size:16px;font-weight:700;flex:none}
+.toolbar .topbee{background:#fff4cd;padding:0 16px 0 8px}.topbee img{width:30px}
+.mainview{width:94%;max-width:1550px;margin:26px auto 38px}
+.gridwork{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(260px,1fr);gap:20px;align-items:start}
+.pano{position:relative;border-radius:20px;background:#ffefcd url("../../艺术设计/工作台-钟楼.png") right center/cover no-repeat;padding:26px 30px;min-height:198px;overflow:hidden;isolation:isolate}
+.pano:before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(95deg,#ffefcc 4%,#ffefccf5 24%,#ffefcc00 61%)}
+.pano h1{font-size:clamp(24px,2.2vw,36px);margin:6px 0 2px;letter-spacing:-.6px}.pano .btn{margin-top:19px;min-height:40px;font-size:13px;border-radius:22px}.pano .kicker{letter-spacing:1px;font-size:12px}
+.paper{background:white;border:1px solid var(--thin);border-radius:18px;padding:20px 22px;margin-bottom:18px}.paper h2{font-size:18px}
+.paper button,.toolbar button,.rail button,.account button{transition:background .17s,color .17s,transform .17s}
+.summary{display:flex;align-items:center;justify-content:space-between;margin-top:16px;gap:12px}
+.ring{width:108px;height:108px;border-radius:50%;position:relative;display:grid;place-content:center;isolation:isolate;text-align:center}
+.ring:before{position:absolute;inset:11px;background:white;content:'';border-radius:50%;z-index:-1}.ring b{font:700 28px Arial}.ring small{font-size:12px}
+.legend{flex:1}.legend button{width:100%;font-size:13px;min-height:34px;padding:0 6px;border-radius:7px;gap:6px}.legend i,.dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none}.legend b{margin-left:auto}
+.legend .active{background:#eaf3ed;font-weight:bold}
+.timeline{display:flex;align-items:center;gap:14px;padding:14px 0;width:100%;border-bottom:1px solid var(--thin);text-align:left}
+.timeline small{display:block;margin-top:4px}.timeline time{color:#65746e;font:13px Arial}.timeline:last-child{border:0}.timeline .dot{background:#edb52b}
+.inbox{margin-top:18px;padding:19px 22px 8px}.search{width:min(47%,260px);border-radius:10px;border:1px solid #d2dcd6;height:39px;font-size:13px;padding:0 12px}
+.chips{display:flex;gap:15px;overflow:auto;margin:10px 0 0;border-bottom:1px solid var(--thin)}.chips button{white-space:nowrap;font-size:13px;color:var(--dim);border-bottom:3px solid transparent}.chips .active{font-weight:700;color:var(--pine);border-bottom-color:#f2b720}
+.record{display:grid;width:100%;text-align:left;grid-template-columns:38px minmax(110px,1.45fr) minmax(85px,1fr) 68px 21px;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid var(--thin)}
+.record:last-child{border-bottom:0}.record small{display:block;font-size:12px}.record .tag{text-align:center}.record .ava{border-radius:11px}.record b{display:block}
+.emptybox{padding:42px 8px;text-align:center;color:var(--dim)}.navmore{color:var(--sea);font-weight:bold;font-size:13px}
+.groupTitle{margin-bottom:20px}.groupTitle h1{font-size:26px}
+.shade{position:fixed;background:#0d241f55;z-index:20}.drawer{width:min(490px,100%);animation:slide .18s ease-out}.drawer .row{padding:0}.drawer .pad{padding:26px}.drawer h2{font-size:21px}.drawer .field{font-size:13px}.drawer .info{padding:16px 0}
+.profilehead{padding:20px;border-radius:18px;background:linear-gradient(100deg,#fff0cfff 20%,#fff0cf80),url("../../艺术设计/工作台-钟楼.png") right center/cover;margin-bottom:18px}
+.profilehead .ava{width:64px;height:64px;font-size:27px;background:var(--pine);color:white;border:3px solid white}.profilehead h2{font-size:22px}.profilehead .flex{gap:16px}.profilehead .tag{display:inline-block;margin-top:7px}
+.account{max-width:880px;margin:auto}.account .paper{padding:16px 20px}.info{font-size:14px;border-bottom:1px solid var(--thin);padding:14px 0;gap:10px}.info:last-child{border:0}.info strong{text-align:right;overflow-wrap:anywhere}.profilegrid{display:grid;grid-template-columns:1fr 1fr;gap:18px}.profilegrid .paper{height:fit-content}
+.danger{color:#ae3f36}.toggle{height:27px;width:46px;min-height:27px;border-radius:22px;background:#c6cecc;padding:4px}.toggle:before{display:block;content:'';background:white;width:19px;height:19px;border-radius:50%}.toggle[aria-checked=true]{background:var(--sea)}.toggle[aria-checked=true]:before{margin-left:auto}
+dialog{border:0;padding:26px;width:min(390px,92%);color:var(--pine);border-radius:20px;box-shadow:0 18px 80px #0002}dialog::backdrop{background:#0d241f55}dialog p{margin:15px 0 22px}
+.talk{min-height:0;background:#f8f9f6}.talk .top{padding:12px 17px;background:white;border-bottom:1px solid var(--thin)}.chatbody{min-height:0;overscroll-behavior:contain;padding:16px 19px}
+.chatbody .welcome{padding:12px 0 14px}.chatbody .bee{width:85px;margin-top:5px}.chatbody .list{padding:12px 5px;font-size:14px}.bubble{font-size:15px;line-height:1.7;overflow-wrap:anywhere;white-space:pre-wrap}.bubble details{white-space:normal;font-size:13px;margin-top:10px}
+.bubble.mine{background:#ffdf82;border-bottom-right-radius:4px}.compose{padding:12px 14px max(14px,env(safe-area-inset-bottom));background:white;border-top:1px solid var(--thin)}.compose textarea{flex:1;min-width:0;border:none;resize:none;background:transparent;font-family:inherit;font-size:15px;line-height:1.5}
+.compose form{padding:9px 9px 9px 12px;border-radius:15px;border:1px solid #ccd5ce;display:flex;align-items:flex-end;gap:7px}.compose form:focus-within{border-color:var(--pine)}.compose textarea:focus{outline:none}
+.compose label{display:flex;gap:6px;align-items:center;color:#5b6863;font-size:12px;margin-bottom:10px}.compose input{width:16px;height:16px;accent-color:var(--pine)}.compose .btn{padding:8px 12px;min-height:42px;font-size:14px}.replyname{display:flex;gap:7px;align-items:center;font-size:12px;color:var(--dim)}.replyname img{width:26px}
+.noMotion *{transition:none!important;animation:none!important}.dense .record{padding:8px 0}.compactText .phone{font-size:16px}.compactText .phone small{font-size:15px}
+.wide .signin{margin:auto;max-width:550px;align-self:center;background:white;border-radius:24px;padding:50px 5%;width:40%;box-shadow:0 10px 36px #19352f0c}.wide .signin h1{margin-top:38px}.loginart{width:55%;background:#fff1cd url("../../艺术设计/工作台-钟楼.png") right bottom/auto 62% no-repeat;position:relative;padding:6% 5%}.loginart h1{font-size:clamp(35px,3vw,56px);margin:25px 0 10px}.loginart .bee{display:block;position:relative;width:clamp(100px,15vw,200px);margin:clamp(25px,5vh,60px) 0 0 0;transform:rotate(-8deg)}
+@media(max-width:1240px){.rail{width:176px;padding-inline:10px}.gridwork{grid-template-columns:minmax(0,2fr) minmax(248px,1fr);gap:14px}.paper{padding:16px}.summary{flex-wrap:wrap}.ring{width:88px;height:88px}.record{gap:7px}.chips{gap:11px}.pano{padding:22px}}
+@media(max-width:1060px){.rail{width:70px;padding-inline:10px}.rail span,.rail .section{display:none}.rail button{justify-content:center}.toolbar{font-size:13px}.pano{background-position:70% center}.loginart{width:48%}.wide .signin{width:47%}}
+@media(max-width:925px){.gridwork{display:flex;flex-direction:column}.gridwork>div{width:100%}.summary{justify-content:start}.summary .legend{max-width:320px}.toolbar .date{display:none}.profilegrid{display:block}.wide .desk{display:flex}.gridwork>div+div{display:grid;grid-template-columns:1fr 1fr;gap:12px}.wide .desk .signin{margin:16px auto}.toolbar{padding:0 10px}}
+@media(max-width:680px){.gridwork>div+div{display:block}.toolbar .crumb,.rail .brand,.toolbar .who,.loginart{display:none}.wide .signin{width:94%}.rail,.mini .rail{width:52px;padding-inline:4px}.mainview{margin-top:12px}.record{grid-template-columns:1fr 65px}.record .ava,.record>svg,.record>.sub{display:none}.inbox .row{flex-wrap:wrap}.search{width:100%}.pano{background-position:50% center;padding:16px}.pano:before{background:linear-gradient(90deg,#ffefcc 10%,#ffefcca6 75%,transparent)}.pano h1{font-size:22px}.toolbar .flex{gap:2px}.toolbar button{padding:0 4px}.toolbar .topbee{padding:0 6px}.phone:has(.talk){height:clamp(360px,calc(100dvh - 16px),780px)}.stage:has(.talk) .guide{display:none}.phone .profilegrid{display:block}.stage.wide{display:block}}
+.phone .profilegrid{display:block}.talk .chatbody{scrollbar-width:thin}.desk .toast{position:fixed}
+
+@media(min-width:851px){
+  .wide .desk{height:calc(100dvh - 63px);min-height:500px}
+  .rail,.shell{overflow-y:auto;scrollbar-width:thin}
+  .toolbar{position:sticky;top:0;z-index:2}
+  .wide .desk:has(.signin){height:auto;min-height:max(690px,calc(100dvh - 63px))}
+}
+@media(max-height:775px){.rail{padding-top:14px}.rail .section{margin-top:8px}.rail .brand{margin-bottom:8px}.rail button{min-height:38px}.rail .end{min-height:10px}}
+.rail button:focus-visible{outline-color:#f9d161}.compose textarea{font-family:inherit}

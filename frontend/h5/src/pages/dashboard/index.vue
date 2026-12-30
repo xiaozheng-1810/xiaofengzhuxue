@@ -1,25 +1,28 @@
 <script setup lang="ts">
 import { onShow } from '@dcloudio/uni-app'
-import { ApiError, currentUser, errorMessage, isDemoMode, signIn } from '@xiaofeng/api'
+import { ApiError, currentUser, errorMessage } from '@xiaofeng/api'
 import { getEmployerDashboard, getStudentDashboard, todoLabels, type EmployerDashboard,
   type StudentDashboard, type Todo } from '@xiaofeng/api/dashboard'
 import { timeLabel } from '@xiaofeng/api/recruitment'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import beeAssistant from '../../../../shared/brand/bee-assistant.webp'
 import StudentNav from '../../components/StudentNav.vue'
 import { NativeActionButton } from '../../components/nativeControls'
 
 const student = ref<StudentDashboard>()
-const demo = isDemoMode()
-async function switchRole() {
-  if (loading.value) return
-  loading.value = true
-  try {
-    await signIn(student.value ? 'employer' : 'student', '123456')
-    uni.reLaunch({ url: '/pages/dashboard/index' })
-  } catch (failure) { error.value = errorMessage(failure) }
-  finally { loading.value = false }
-}
+import { preferences } from '../../components/preferences'
+import { getMyShifts } from '@xiaofeng/api/recruitment'
+const name=ref('')
+const applying=ref<number>()
+const model=computed(()=>student.value||employer.value)
+const todos=computed(()=>model.value?.todos.filter(item=>item.count>0)||[])
+const tools=computed(()=>employer.value?[
+  ['jobs','新增岗位','employer-shifts/index?view=create'],['calendar','班次管理','employer-shifts/index'],
+  ['time','工时审核','employer-work-hours/index'],['money','结算核实','settlements/index?appealStatus=PENDING_UNIT']
+]:[
+  ['jobs','找岗位','jobs/index'],['calendar','我的考勤','attendance/index'],
+  ['time','查工时','work-hours/index'],['money','个人结算','settlements/index']
+])
 const employer = ref<EmployerDashboard>()
 const loading = ref(false)
 const error = ref('')
@@ -36,7 +39,15 @@ async function load() {
   employer.value = undefined
   try {
     const { data: actor } = await currentUser()
-    if (actor.roles.includes('STUDENT')) student.value = (await getStudentDashboard()).data
+    name.value=actor.displayName
+    applying.value=undefined
+    if (actor.roles.includes('STUDENT')) {
+      student.value = (await getStudentDashboard()).data
+      if (!student.value.shifts.length) {
+        try { applying.value=(await getMyShifts({view:'APPLYING',page:1})).data.total }
+        catch { applying.value=undefined }
+      }
+    }
     else if (actor.roles.includes('EMPLOYER')) employer.value = (await getEmployerDashboard()).data
     else error.value = '请使用学生或用工方账号访问手机端'
   } catch (failure) {
@@ -65,154 +76,113 @@ onShow(load)
 </script>
 
 <template>
-  <view class="dashboard-page">
-    <view class="dashboard-hero" :style="{ paddingTop: headerTop + 'px' }">
-      <view class="hero-inner">
-        <view class="hero-heading">
-          <view class="hero-copy">
-            <text class="hero-brand">小蜂助学 <text class="brand-dot">✦</text> 校园勤工助学</text>
-            <text class="hero-title">{{ employer ? '现场工作台' : '你好，欢迎回来' }}</text>
-            <text class="hero-subtitle">{{ employer ? '今天也让每一份工作井井有条' : '每一份努力，都值得被看见' }}</text>
-          </view>
-          <navigator class="bee-entry" url="/pages/help/index" aria-label="打开小蜂助手">
-            <image class="bee-image" :src="beeAssistant" mode="aspectFit" />
-            <text class="bee-label">问问小蜂 <text class="bee-arrow">›</text></text>
-          </navigator>
+  <view class="home mobile-page" :class="{unit:!!employer,'v2-large':preferences.large,quiet:preferences.quiet}">
+    <view class="sun" :style="{paddingTop:headerTop+'px'}">
+      <view class="brand"><image class="logo" src="../../../../shared/brand/bee-app-icon.png" mode="aspectFit"/><text>小蜂助学</text>
+        <navigator v-if="model" class="inbox" url="/pages/messages/index">消息 {{ model.unreadMessages || '' }}　›</navigator>
+      </view>
+      <view class="hero">
+        <view class="copy">
+          <text class="date">{{ model?.today }}</text>
+          <view class="hello">{{ name ? '你好，'+name : '欢迎回来' }}</view>
+          <text v-if="model">今日 {{ model.shifts.length }} 个班次{{ employer?' · 用工工作台':'' }}</text>
         </view>
-        <view class="hero-bottom">
-          <text class="hero-role">{{ employer ? '用工方工作台' : '学生工作台' }}</text>
-          <NativeActionButton v-if="demo && (student || employer)" class="role-switch" :disabled="loading" @click="switchRole">
-            切换{{ student ? '用工方' : '学生' }} <text class="switch-arrow">↗</text>
-          </NativeActionButton>
-        </view>
+        <navigator url="/pages/help/index" aria-label="问小蜂"><image :src="beeAssistant" class="mascot" mode="aspectFit" /></navigator>
       </view>
     </view>
-    <StudentNav v-if="student" />
-    <view class="dashboard-content">
-      <view v-if="loading" class="state-card"><text>正在读取工作台…</text></view>
-      <view v-if="error" class="state-card">
-        <text class="state-error">{{ error }}</text>
-        <NativeActionButton class="retry-button" @click="load">重试</NativeActionButton>
+    <main class="mobile-content">
+      <view v-if="loading" class="mobile-card" role="status">正在读取今日安排…</view>
+      <view v-else-if="error" class="mobile-card"><text class="mobile-error">{{error}}</text>
+        <NativeActionButton class="mobile-link" @click="load">重试</NativeActionButton>
+        <navigator url="/pages/login/index" open-type="reLaunch" class="mobile-link">返回登录</navigator>
       </view>
-      <template v-if="student || employer">
-        <view class="section-heading">
-          <view><text class="section-eyebrow">TODAY</text><text class="section-title">今日概览</text></view>
-          <text class="today-date">{{ student?.today ?? employer?.today }}</text>
-        </view>
-        <view class="shift-card">
-          <view class="card-heading">
-            <view class="card-title-group"><view class="card-symbol">{{ employer ? '班' : '勤' }}</view><view><text class="card-title">今日班次</text><text class="card-subtitle">{{ employer ? '查看现场安排与岗位空缺' : '查看你的工作安排' }}</text></view></view>
-            <text class="card-chip">{{ (student?.shifts.length ?? employer?.shifts.length ?? 0) }} 个班次</text>
+      <template v-else-if="model">
+        <template v-if="student">
+          <view v-for="item in student.shifts" :key="item.shift.shiftId" class="ticket">
+            <view class="v2-between"><text class="caption">今日工作证</text><text class="tag">{{item.assignment?.status==='COMPLETED'?'已结束':'已录用'}}</text></view>
+            <view class="hour">{{ timeLabel(item.shift.startAt).slice(11) }} <text>—</text> {{timeLabel(item.shift.endAt).slice(11)}}</view>
+            <navigator :url="'/pages/my-shifts/index?shiftId='+item.shift.shiftId+'&applicationId='+item.application.applicationId">
+              <view class="v2-between"><text class="title">{{item.postTitle}}</text><text>›</text></view>
+              <view class="mobile-hint">{{item.location.name}} · {{item.location.address}}</view>
+            </navigator>
+            <view class="tear"/>
+            <navigator v-if="item.assignment" :url="'/pages/attendance/index?assignmentId='+item.assignment.assignmentId" class="mobile-primary">
+              {{item.assignment.status==='ACTIVE'?'定位打卡 · 查看时段':'查看考勤'}}
+            </navigator>
           </view>
-          <view v-if="employer" class="employer-summary">
-            <view class="summary-item"><text class="summary-number">{{ employer.vacancyCount }}</text><text class="summary-label">空缺人数</text></view>
-            <view class="summary-divider"></view>
-            <view class="summary-item"><text class="summary-number">{{ employer.activePostCount }}</text><text class="summary-label">在招岗位</text></view>
+          <view v-if="!student.shifts.length" class="ticket">
+            <view class="v2-between"><text class="caption">今日安排</text><text class="tag">暂无排班</text></view>
+            <view class="headline">{{applying?'查看报名进度':'探索校园岗位'}}</view>
+            <view class="mobile-hint">{{applying?'你有 '+applying+' 份申请正在处理中。':'按工作时间、地点和时薪挑选岗位。'}}</view>
+            <view class="tear"/>
+            <navigator :url="applying?'/pages/my-shifts/index?view=APPLYING':'/pages/jobs/index'" class="mobile-primary">{{applying?'查看我的班次':'浏览岗位'}}　→</navigator>
           </view>
-          <view v-if="!(student?.shifts.length ?? employer?.shifts.length)" class="empty-shifts">
-            <text class="empty-title">今天暂无班次</text>
-            <text class="empty-desc">{{ student ? '先看看有没有适合你的校园岗位吧' : '有新的班次安排时会显示在这里' }}</text>
+        </template>
+        <view v-if="employer" class="ticket">
+          <text class="caption">今日用工</text>
+          <view class="metrics">
+            <navigator url="/pages/employer-shifts/index?view=posts"><view class="amount">{{employer.activePostCount}}</view>在招岗位</navigator>
+            <navigator url="/pages/employer-shifts/index"><view class="amount">{{employer.shifts.length}}</view>今日班次</navigator>
+            <navigator url="/pages/employer-shifts/index"><view class="amount">{{employer.vacancyCount}}</view>空缺名额</navigator>
           </view>
-          <navigator v-for="item in student?.shifts" :key="item.application.applicationId" class="shift-row"
-            :url="'/pages/my-shifts/index?shiftId=' + item.shift.shiftId + '&applicationId=' + item.application.applicationId">
-            <view class="shift-row-inner"><view class="shift-row-main"><text class="shift-name">{{ item.postTitle }}</text><text class="shift-detail">{{ timeLabel(item.shift.startAt) }} 至 {{ timeLabel(item.shift.endAt) }}</text><text class="shift-detail">{{ item.location.name }}</text></view><text class="row-arrow">›</text></view>
-          </navigator>
-          <navigator v-for="item in employer?.shifts" :key="item.shiftId" class="shift-row"
-            :url="'/pages/employer-shifts/index?shiftId=' + item.shiftId">
-            <view class="shift-row-inner"><view class="shift-row-main"><text class="shift-name">{{ timeLabel(item.startAt) }} 至 {{ timeLabel(item.endAt) }}</text><text class="shift-detail">{{ item.status === 'OPEN' ? '空缺 ' + item.remainingSeats + ' 人' : item.status === 'ENDED' ? '已结束' : '已取消' }}</text></view><text class="row-arrow">›</text></view>
-          </navigator>
-          <navigator v-if="student" class="scan-button" url="/pages/camera/index?mode=attendance"><text class="scan-icon">▣</text> 扫码考勤 <text class="scan-arrow">›</text></navigator>
-          <navigator v-else class="outline-button" url="/pages/employer-shifts/index">查看全部班次 <text>›</text></navigator>
+          <navigator class="mobile-primary" url="/pages/employer-shifts/index?view=attendance">现场考勤　→</navigator>
         </view>
-        <view class="section-heading tasks-heading"><view><text class="section-eyebrow">TO DO</text><text class="section-title">待办事项</text></view><text class="section-note">及时处理，不错过重要消息</text></view>
-        <view class="todo-card">
-          <navigator v-for="item in (student?.todos ?? employer?.todos ?? [])" :key="item.type" class="todo-row" :url="todoPath(item.type)">
-            <view class="todo-row-inner"><view class="todo-icon">待</view><text class="todo-name">{{ todoLabels[item.type] }}</text><text class="todo-count">{{ item.count }}</text><text class="row-arrow">›</text></view>
+        <view class="tools">
+          <navigator v-for="tool in tools" :key="tool[0]" :url="'/pages/'+tool[2]" class="tool">
+            <view class="tool-icon"><image :src="'/static/v2/'+tool[0]+'.svg'" mode="aspectFit"/></view><text>{{tool[1]}}</text>
           </navigator>
-          <navigator class="todo-row" url="/pages/messages/index?unread=true"><view class="todo-row-inner"><view class="todo-icon message-icon">信</view><text class="todo-name">未读消息</text><text class="todo-count">{{ student?.unreadMessages ?? employer?.unreadMessages }}</text><text class="row-arrow">›</text></view></navigator>
         </view>
-        <view class="section-heading shortcuts-heading"><view><text class="section-eyebrow">QUICK ACCESS</text><text class="section-title">常用功能</text></view></view>
-        <view class="quick-grid">
-          <navigator v-if="student" class="quick-item" url="/pages/settlements/index"><view class="quick-item-inner"><view class="quick-icon">¥</view><text class="quick-label">个人结算</text><text class="quick-arrow">›</text></view></navigator>
-          <navigator v-if="student" class="quick-item" url="/pages/attendance/index"><view class="quick-item-inner"><view class="quick-icon yellow-icon">✓</view><text class="quick-label">我的考勤</text><text class="quick-arrow">›</text></view></navigator>
-          <navigator v-if="employer" class="quick-item" url="/pages/employer-work-hours/index"><view class="quick-item-inner"><view class="quick-icon">✓</view><text class="quick-label">工时审核</text><text class="quick-arrow">›</text></view></navigator>
-          <navigator v-if="employer" class="quick-item" url="/pages/qualification/index"><view class="quick-item-inner"><view class="quick-icon yellow-icon">人</view><text class="quick-label">单位与账号</text><text class="quick-arrow">›</text></view></navigator>
+        <view class="section v2-between"><text class="title">我的待办</text><navigator url="/pages/messages/index" class="mobile-hint">全部消息　›</navigator></view>
+        <view class="list">
+          <navigator v-for="item in todos" :key="item.type" :url="todoPath(item.type)" class="v2-row">
+            <text>{{todoLabels[item.type]}}</text><text class="tag">{{item.count}}　›</text>
+          </navigator>
+          <view v-if="!todos.length" class="mobile-hint v2-row">当前没有待处理事项</view>
+          <navigator url="/pages/messages/index?unread=true" class="v2-row"><view class="v2-between" style="width:100%"><text>未读消息</text><text>{{model.unreadMessages}}　›</text></view></navigator>
         </view>
+        <template v-if="employer">
+          <view class="section title">今日班次</view>
+          <view class="list">
+            <view v-if="!employer.shifts.length" class="mobile-hint v2-row">今天暂无班次</view>
+            <navigator v-for="item in employer.shifts" :key="item.shiftId" class="v2-row" :url="'/pages/employer-shifts/index?shiftId='+item.shiftId">
+              <text>{{timeLabel(item.startAt).slice(11)}} – {{timeLabel(item.endAt).slice(11)}}</text>
+              <text>{{item.status==='OPEN'?'空缺 '+item.remainingSeats+' 人':'已结束'}}　›</text>
+            </navigator>
+          </view>
+        </template>
       </template>
-    </view>
+    </main>
+    <StudentNav v-if="model" :employer="!!employer" />
   </view>
 </template>
-
 <style scoped>
-.dashboard-page { min-height: 100vh; background: #f4f7f3; color: #173d38; }
-.dashboard-hero { box-sizing: border-box; background: #174c42; color: #fff; padding-left: 20px; padding-right: 20px; padding-bottom: 22px; }
-.hero-inner { max-width: 450px; margin: 0 auto; }
-.hero-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
-.hero-copy { flex: 1; min-width: 0; }
-.hero-brand { display: block; color: #c0d7ca; font-size: 11px; letter-spacing: .06em; white-space: nowrap; }
-.brand-dot { color: #f1c65f; margin: 0 3px; }
-.hero-title { display: block; margin-top: 10px; color: #fff; font-size: 25px; font-weight: 700; line-height: 1.25; white-space: nowrap; }
-.hero-subtitle { display: block; margin-top: 7px; color: #d2e4d8; font-size: 12px; }
-.bee-entry { flex: none; width: 96px; text-align: center; }
-.bee-image { display: block; width: 88px; height: 80px; margin: 0 auto; }
-.bee-label { display: block; color: #f6e3a6; font-size: 11px; font-weight: 600; }
-.bee-arrow { font-size: 15px; }
-.hero-bottom { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.15); }
-.hero-role { color: #d0e2d5; font-size: 12px; }
-.role-switch { min-height: 32px; margin: 0; padding: 4px 11px; border: 1px solid rgba(255,255,255,.30); border-radius: 18px; background: #245e50; color: #fff; font-size: 12px; line-height: 22px; }
-.switch-arrow { color: #f4ce77; }
-.dashboard-content { box-sizing: border-box; max-width: 490px; margin: 0 auto; padding: 21px 16px calc(110px + env(safe-area-inset-bottom)); }
-.state-card { padding: 16px; border-radius: 14px; background: #fff; color: #607972; font-size: 14px; }
-.state-error { display: block; color: #a72525; }
-.retry-button { color: #12655f; }
-.section-heading { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; margin: 0 2px 12px; }
-.section-eyebrow { display: block; color: #72968a; font-size: 10px; font-weight: 700; letter-spacing: .14em; line-height: 1.2; }
-.section-title { display: block; margin-top: 3px; color: #173d38; font-size: 19px; font-weight: 700; line-height: 1.3; }
-.today-date, .section-note { color: #7e938b; font-size: 11px; }
-.shift-card, .todo-card { overflow: hidden; border: 1px solid #e7eee8; border-radius: 16px; background: #fff; box-shadow: 0 5px 20px rgba(30,72,53,.04); }
-.shift-card { padding: 17px; }
-.card-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.card-title-group { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.card-symbol, .todo-icon, .quick-icon { display: flex; flex: none; align-items: center; justify-content: center; background: #e8f4ec; color: #147467; font-weight: 700; }
-.card-symbol { width: 40px; height: 40px; border-radius: 12px; font-size: 15px; }
-.card-title { display: block; font-size: 15px; font-weight: 700; }
-.card-subtitle { display: block; margin-top: 2px; color: #869990; font-size: 11px; }
-.card-chip { flex: none; padding: 4px 8px; border-radius: 20px; background: #f2f7f3; color: #648477; font-size: 10px; }
-.empty-shifts { margin: 17px 0 14px; padding: 15px 14px; border-radius: 10px; background: #f8faf7; }
-.empty-title, .empty-desc { display: block; }
-.empty-title { color: #49675c; font-size: 13px; font-weight: 600; }
-.empty-desc { margin-top: 4px; color: #91a39a; font-size: 11px; }
-.scan-button, .outline-button { display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 45px; border-radius: 10px; font-size: 14px; font-weight: 600; }
-.scan-button { background: #176a5b; color: #fff; }
-.scan-icon { margin-right: 8px; color: #dcf0b7; font-size: 17px; }
-.scan-arrow { margin-left: 8px; font-size: 20px; line-height: 1; }
-.outline-button { margin-top: 14px; border: 1px solid #d5e7da; color: #176a5b; }
-.outline-button text { margin-left: 6px; }
-.shift-row { display: block; padding: 15px 0; border-bottom: 1px solid #edf2ed; }
-.shift-row-inner { display: flex; align-items: center; gap: 8px; }
-.shift-row-main { flex: 1; min-width: 0; }
-.shift-name, .shift-detail { display: block; }
-.shift-name { color: #254c40; font-size: 13px; font-weight: 700; }
-.shift-detail { margin-top: 4px; color: #83958a; font-size: 11px; }
-.employer-summary { display: flex; align-items: center; margin-top: 16px; padding: 13px 14px; border-radius: 10px; background: #f6f9f5; }
-.summary-item { display: flex; flex: 1; align-items: baseline; gap: 7px; }
-.summary-number { color: #176a5b; font-size: 21px; font-weight: 700; line-height: 1; }
-.summary-label { color: #7d9287; font-size: 11px; }
-.summary-divider { width: 1px; height: 24px; margin-right: 18px; background: #dce9de; }
-.tasks-heading, .shortcuts-heading { margin-top: 23px; }
-.todo-row { display: block; margin: 0 16px; border-bottom: 1px solid #eef3ee; }
-.todo-row-inner { display: flex; align-items: center; gap: 10px; min-height: 60px; }
-.todo-row:last-child { border-bottom: 0; }
-.todo-icon { width: 32px; height: 32px; border-radius: 10px; font-size: 12px; }
-.message-icon, .yellow-icon { background: #fff4d8; color: #a97613; }
-.todo-name { flex: 1; color: #34574b; font-size: 13px; }
-.todo-count { min-width: 21px; padding: 2px 5px; border-radius: 10px; background: #edf6ee; color: #247764; font-size: 11px; text-align: center; }
-.row-arrow, .quick-arrow { color: #a4b7aa; font-size: 21px; line-height: 1; }
-.quick-grid { display: flex; gap: 10px; }
-.quick-item { display: block; flex: 1; min-width: 0; padding: 12px; border: 1px solid #e7eee8; border-radius: 13px; background: #fff; }
-.quick-item-inner { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.quick-icon { width: 34px; height: 34px; border-radius: 10px; font-size: 15px; }
-.quick-label { flex: 1; min-width: 0; color: #36594c; font-size: 12px; font-weight: 600; }
-.quick-arrow { font-size: 18px; }
-@media (max-width: 340px) { .hero-title { font-size: 22px; } .bee-entry { width: 80px; } .bee-image { width: 76px; height: 70px; } .section-note { display: none; } }
+.home{max-width:522px;margin:0 auto;background:#faf9f4;color:#2d2b21;min-height:100vh}
+.sun{background:linear-gradient(120deg,#fff2cb,#ffda73);padding:22px 23px 65px}
+.unit .sun{background:linear-gradient(115deg,#103d36,#1d6451);color:white}
+.brand,.hero,.metrics,.tools{display:flex;align-items:center;justify-content:space-between}
+.brand{font-weight:bold;font-size:17px;gap:9px}.logo{width:30px;height:30px;border-radius:9px}
+.inbox{margin-left:auto;font-weight:500;font-size:14px;line-height:44px}
+.hero{min-height:134px;gap:8px}.copy{min-width:0;overflow-wrap:anywhere}.date{font:600 13px Arial;letter-spacing:1px}
+.hello{font-size:clamp(21px,6vw,27px);font-weight:750;line-height:1.3;margin:8px 0}
+.mascot{display:block;width:124px;height:130px;animation:arrive .42s ease-out;filter:drop-shadow(0 7px 8px #52330018)}
+@keyframes arrive{from{opacity:.4;transform:translateY(6px)}to{opacity:1;transform:none}}
+.quiet .mascot{animation:none}@media(prefers-reduced-motion:reduce){.mascot{animation:none}}
+.mobile-content{margin:-60px auto 0;padding-top:0;position:relative}
+.ticket,.tools,.list{background:white;border-radius:22px;box-shadow:0 5px 18px #54390009}
+.ticket{margin-bottom:16px;padding:20px}.caption{font-weight:700;letter-spacing:.3px}
+.tag{border-radius:18px;background:#e6f4ec;color:#13533e;padding:4px 12px;font-size:13px}
+.hour,.amount{font:700 clamp(30px,9vw,40px) Arial;letter-spacing:-1px;margin:17px 0 7px}
+.hour text,.hour uni-text{color:#9e9a8b;font-weight:400;font-size:.8em}
+.headline{font-size:25px;font-weight:700;margin:20px 0 3px}
+.title{font-size:18px;font-weight:bold}
+.tear{margin:20px 0 17px;border-top:2px dashed #edece4;position:relative}
+.tear:before,.tear:after{content:'';width:20px;height:20px;border-radius:50%;background:#faf9f4;position:absolute;top:-11px}
+.tear:before{left:-30px}.tear:after{right:-30px}
+.section{margin:22px 3px 12px}.list{padding:4px 18px}
+.metrics{font-size:13px;text-align:center;margin:4px 0 18px}.metrics>navigator,.metrics>uni-navigator{flex:1}
+.amount{font-size:28px;color:#135344}.unit .mobile-primary{background:#103d36;color:white}
+.tools{padding:15px 4px;border-radius:18px}.tool{flex:1;text-align:center;font-size:13px}
+.tool-icon{width:40px;height:40px;border-radius:14px;background:#fff1c9;display:flex;align-items:center;justify-content:center;margin:0 auto 6px}
+.tool:nth-child(even) .tool-icon{background:#e1f1ea}.tool-icon image,.tool-icon uni-image{width:23px;height:23px}
+@media(max-width:350px){.mascot{width:96px;height:108px}.sun{padding-inline:16px}.ticket{padding:16px}.hour{font-size:28px}}
 </style>

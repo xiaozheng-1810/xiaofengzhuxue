@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { attendanceLabels, listMakeups, markNoShow, reviewMakeup, shiftAttendance,
+import { locationIssues, reviewLocation, attendanceLabels, listMakeups, markNoShow, reviewMakeup, shiftAttendance,
   type Attendance, type Makeup } from '@xiaofeng/api/attendance'
 import { getEmployerShifts, getRoster, timeLabel, type Shift } from '@xiaofeng/api/recruitment'
 import { ElAlert, ElButton, ElMessageBox, ElOption, ElPagination, ElSelect, ElTable, ElTableColumn, ElTag, vLoading } from 'element-plus'
@@ -106,6 +106,14 @@ function decide(item: Makeup, decision: 'APPROVE' | 'REJECT') {
   })
 }
 
+function verifyLocation(item: Attendance) {
+  void run(async () => {
+    const note=await reason('请核对现场出勤并记录意见。保留原始打卡时间。','核实定位异常')
+    await reviewLocation(item.assignmentId,note)
+    return '定位核实意见已保存'
+  })
+}
+
 function noShow(item: Attendance) {
   void run(async () => {
     await markNoShow(item.assignmentId, await reason('确认未到岗后，该班以零工时进入确认流程。', '核实未到岗'))
@@ -143,8 +151,12 @@ onMounted(prepare)
         <ElTableColumn label="状态" min-width="122"><template #default="{row}"><ElTag>{{ attendanceLabels[row.status] }}</ElTag></template></ElTableColumn>
         <ElTableColumn label="有效签到" min-width="157"><template #default="{row}">{{ format(row.effectiveCheckInAt) }}</template></ElTableColumn>
         <ElTableColumn label="有效签退" min-width="157"><template #default="{row}">{{ format(row.effectiveCheckOutAt) }}</template></ElTableColumn>
-        <ElTableColumn label="异常" min-width="122"><template #default="{row}">{{ row.flags.map((flag: string) => attendanceLabels[flag]).join(' · ') || '—' }}</template></ElTableColumn>
+        <ElTableColumn label="异常" min-width="122"><template #default="{row}">{{ row.flags.filter((flag: string) => !flag.includes('LOCATION')).map((flag: string) => attendanceLabels[flag]||flag).join(' · ') }}
+          <div v-if="locationIssues(row)">定位异常 · {{ locationIssues(row) }}</div>
+          <div v-if="row.locationReview">{{format(row.locationReview.reviewedAt)}} 核实 · {{row.locationReview.opinion}}</div>
+          <span v-if="!row.flags.length && !locationIssues(row)">—</span></template></ElTableColumn>
         <ElTableColumn label="操作" min-width="112"><template #default="{row}">
+          <ElButton v-if="locationIssues(row) && !row.locationReview" link type="primary" :disabled="saving" @click="verifyLocation(row)">核实定位异常</ElButton>
           <ElButton v-if="row.status === 'NEEDS_REVIEW' && Date.now() >= Date.parse(row.makeupDeadlineAt)" link type="primary"
             :disabled="saving" @click="noShow(row)">核实未到岗</ElButton>
         </template></ElTableColumn>

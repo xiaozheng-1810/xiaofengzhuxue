@@ -6,7 +6,9 @@
   "uniStatistics": { "enable": false },
   "mp-weixin": {
     "appid": "",
-    "setting": { "urlCheck": true }
+    "setting": { "urlCheck": false },
+    "permission": { "scope.userLocation": { "desc": "仅点击签到或签退时定位，不限制距离，定位失败会标记异常" } },
+    "requiredPrivateInfos": ["getLocation"]
   },
   "h5": {
     "title": "小蜂助学",

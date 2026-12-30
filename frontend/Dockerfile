@@ -9,7 +9,6 @@ RUN pnpm install --frozen-lockfile
 COPY admin ./admin
 COPY h5 ./h5
 COPY shared ./shared
-ARG VITE_ENABLE_CAMERA_CHECK=false
 RUN pnpm --filter @xiaofeng/admin build && pnpm --filter @xiaofeng/h5 build
 
 FROM nginx:1.28.0-alpine

@@ -13,12 +13,13 @@
     { "path": "pages/employer-shifts/index", "style": { "navigationStyle": "custom" } },
     { "path": "pages/employer-work-hours/index", "style": { "navigationStyle": "custom" } },
     { "path": "pages/messages/index", "style": { "navigationStyle": "custom" } },
-    { "path": "pages/camera/index", "style": { "navigationBarTitleText": "扫码考勤" } }
+    { "path": "pages/profile/index", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/settings/index", "style": { "navigationStyle": "custom" } }
   ],
   "globalStyle": {
     "navigationBarTitleText": "小蜂助学",
     "navigationBarBackgroundColor": "#174740",
     "navigationBarTextStyle": "white",
-    "backgroundColor": "#f3f7f3"
+    "backgroundColor": "#f7f7f3"
   }
 }
