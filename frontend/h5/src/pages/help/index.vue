@@ -73,5 +73,7 @@ onShow(async () => {
 /* #ifdef MP-WEIXIN */
 .bee-page { background:#174740 }
 /* #endif */
+/* #ifdef MP-WEIXIN */
 .bee-host { display:block; height:100%; }
+/* #endif */
 </style>

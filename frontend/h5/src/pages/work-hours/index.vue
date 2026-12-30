@@ -2,8 +2,9 @@
 import { ApiError, errorMessage } from '@xiaofeng/api'
 import { addDispute, addExtraWork, confirmWork, getConfirmedWorkSummary, getWork, workDetail, workLabels, type WorkHours } from '@xiaofeng/api/attendance'
 import { myAttendanceDetail, type Attendance } from '@xiaofeng/api/attendance'
-import { chinaTime, getMyShift, timeLabel, type MyShift } from '@xiaofeng/api/recruitment'
+import { chinaTime, getMyShift, shiftPeriod, timeLabel, type MyShift } from '@xiaofeng/api/recruitment'
 import { reactive, ref } from 'vue'
+import HoursBreakdown from '../../components/HoursBreakdown.vue'
 import StudentNav from '../../components/StudentNav.vue'
 import { useH5PageQuery } from '../../components/useH5PageQuery'
 import { NativeActionButton, NativeForm, NativeTextInput } from '../../components/nativeControls'
@@ -131,13 +132,15 @@ useH5PageQuery('/pages/work-hours/index', query => {
     <main class="mobile-content">
       <navigator v-if="focused" class="mobile-link mobile-stack" url="/pages/work-hours/index" open-type="redirect">查看全部工时</navigator>
       <NativeForm v-else class="mobile-card mobile-stack" @submit.prevent="page = 1; load()">
-        <view class="mobile-field"><text>所属月份</text><NativeTextInput v-model="month" type="month" aria-label="所属月份" class="mobile-input" /></view>
-        <NativeActionButton class="mobile-primary" type="submit">查询工时</NativeActionButton>
-        <NativeActionButton class="mobile-link" @click="status = status ? undefined : 'PENDING_STUDENT'; page = 1; load()">{{ status ? '查看全部状态' : '只看待确认' }}</NativeActionButton>
+        <view class="month-query">
+          <view class="mobile-field"><text>所属月份</text><NativeTextInput v-model="month" type="month" aria-label="所属月份" class="mobile-input" /></view>
+          <NativeActionButton class="mobile-primary" type="submit">查询工时</NativeActionButton>
+          <NativeActionButton class="mobile-link" @click="status = status ? undefined : 'PENDING_STUDENT'; page = 1; load()">{{ status ? '查看全部状态' : '只看待确认' }}</NativeActionButton>
+        </view>
       </NativeForm>
-      <section v-if="summary" class="mobile-card mobile-stack">
+      <section v-if="summary" class="mobile-card mobile-stack v2-between work-summary">
         <h2 class="mobile-card-title">{{ summary.month }} 已确认工时</h2>
-        <p>{{ summary.confirmedMinutes }} 分钟</p>
+        <text class="mobile-value">{{ summary.confirmedMinutes }} 分钟</text>
       </section>
       <p v-if="summaryError" class="mobile-error" role="alert">{{ summaryError }}</p>
       <p v-if="error && !edit" class="mobile-error" role="alert">{{ error }}</p>
@@ -145,30 +148,33 @@ useH5PageQuery('/pages/work-hours/index', query => {
       <p v-if="loading" role="status">正在读取工时</p>
       <p v-else-if="!items.length && !error" role="status">暂无工时记录</p>
       <view v-for="item in items" :key="item.workHoursId" class="mobile-card mobile-stack" :class="{ 'work-card': !focused }">
-        <h2 class="mobile-card-title">{{ shift?.postTitle || item.month + ' · 班次 ' + item.shiftId }}</h2>
-        <p class="mobile-status">{{ workLabels[item.status] }}</p>
-        <NativeActionButton v-if="!focused" class="mobile-link detail-link" @click="showDetail(item.workHoursId)">查看工时详情</NativeActionButton>
-        <template v-else>
+        <view class="record-head">
+          <h2 class="mobile-card-title">{{ shift?.postTitle || item.month + ' · 班次 ' + item.shiftId }}</h2>
+          <text class="mobile-status">{{ workLabels[item.status] }}</text>
+        </view>
+        <template v-if="focused">
           <p v-if="shift">{{ shift.location.name }} · {{ item.month }}</p>
           <template v-if="attendance">
-            <p>排班 {{ timeLabel(attendance.startAt) }} 至 {{ timeLabel(attendance.endAt) }}</p>
+            <p>排班 {{ shiftPeriod(attendance.startAt, attendance.endAt) }}</p>
             <p>有效签到 {{ attendance.effectiveCheckInAt ? timeLabel(attendance.effectiveCheckInAt) : '暂无记录' }}</p>
             <p>有效签退 {{ attendance.effectiveCheckOutAt ? timeLabel(attendance.effectiveCheckOutAt) : '暂无记录' }}</p>
           </template>
           <navigator v-else class="mobile-link" :url="'/pages/attendance/index?assignmentId=' + item.assignmentId">核对考勤记录</navigator>
         </template>
-        <p>班内 {{ item.inShiftMinutes }} 分钟 · 额外 {{ item.extraMinutes }} 分钟</p>
-        <p v-if="item.verifiedMinutes != null">核实 {{ item.verifiedMinutes }} 分钟</p>
-        <p v-if="item.finalPayableMinutes != null">计薪 {{ item.finalPayableMinutes }} 分钟</p>
+        <HoursBreakdown :item="item" />
         <p v-if="item.dispute" class="mobile-hint">异议 {{ item.dispute.reason }}{{ item.dispute.opinion ? ' · ' + item.dispute.opinion : '' }}</p>
         <p v-for="extra in item.extras" :key="extra.extraId" class="mobile-hint">
-          额外工时 {{ timeLabel(extra.startAt) }} 至 {{ timeLabel(extra.endAt) }} · {{ extra.reason }}
+          额外工时 {{ shiftPeriod(extra.startAt, extra.endAt) }} · {{ extra.reason }}
         </p>
+        <NativeActionButton v-if="!focused" class="mobile-link record-link detail-link" @click="showDetail(item.workHoursId)">查看工时详情</NativeActionButton>
         <view v-if="focused && item.history?.length" class="mobile-subsection">
           <h3 class="mobile-card-subtitle">处理记录</h3>
-          <view v-for="record in item.history" :key="record.at+record.action">
+          <view class="mobile-history">
+          <view v-for="record in item.history" :key="record.at+record.action" class="mobile-history-item">
             <p>{{historyLabels[record.action]||record.action}} · {{historyLabels[record.conclusion]||record.conclusion}}</p>
-            <p class="mobile-hint">{{timeLabel(record.at)}}{{record.reason?' · '+record.reason:''}}</p>
+            <view class="mobile-hint">{{ timeLabel(record.at) }}</view>
+            <view v-if="record.reason" class="mobile-history-reason">{{ record.reason }}</view>
+          </view>
           </view>
         </view>
         <view v-if="focused && item.status === 'PENDING_STUDENT' && !edit" class="mobile-actions">
@@ -195,6 +201,8 @@ useH5PageQuery('/pages/work-hours/index', query => {
   </view>
 </template>
 <style scoped>
+.work-summary { flex-wrap:wrap; gap:6px }
+.work-summary .mobile-card-title { margin:0; font-size:16px }
 .work-card { position: relative; }
 .detail-link { margin-inline: 0; }
 .detail-link::after { content: ''; position: absolute; inset: 0; }

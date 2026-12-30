@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onShow } from '@dcloudio/uni-app'
 import { computed, ref, onMounted } from 'vue'
+import { preferences } from './preferences'
 import bee from '../../../shared/brand/bee-assistant.webp'
 
 const props=defineProps<{employer?:boolean}>()
@@ -23,7 +24,8 @@ function update(){
   // #endif
 }
 function active(i:number){
-  if(i===4) return ['profile','qualification','settlements','attendance','messages','work-hours','employer-work-hours','settings'].includes(route.value)
+  if(i===4) return ['profile','qualification','settlements','messages','work-hours','employer-work-hours','settings'].includes(route.value)
+  if(!props.employer && route.value==='attendance') return i===3
   if(props.employer && (i===1||i===3)) return route.value==='employer-shifts' && attendance.value===(i===3)
   return route.value===links.value[i]?.path
 }
@@ -31,7 +33,7 @@ onMounted(update)
 onShow(update)
 </script>
 <template>
-  <view class="student-nav" aria-label="业务导航">
+  <view class="student-nav" :class="{quiet:preferences.quiet}" aria-label="业务导航">
     <navigator v-for="(item,i) in links" :key="item.icon" :url="'/pages/'+item.path+'/index'+(item.query||'')"
       :open-type="i===2?'navigate':'redirect'" class="nav-item" :class="{active:active(i)}" :aria-current="active(i)?'page':undefined">
       <view class="nav-stack">
@@ -48,4 +50,11 @@ onShow(update)
 .line-icon{box-sizing:content-box;width:22px;height:22px;padding:3px 12px;border-radius:15px}
 .active{color:#103d36;font-weight:700}.active .line-icon{background:#ffda74}
 .bee-button{width:52px;height:52px;background:#fff2cc;border:4px solid white;border-radius:50%;margin:-28px auto -4px}
+.active .nav-stack { color:#103d36 }
+@media (prefers-reduced-motion:no-preference) {
+  .student-nav:not(.quiet) .nav-stack { transition:transform 140ms ease-out }
+  .student-nav:not(.quiet) .nav-item:active .nav-stack { transform:scale(.93) }
+  .student-nav:not(.quiet) .active .line-icon { animation:select-tab 210ms ease-out }
+}
+@keyframes select-tab { from { transform:translateY(3px); background:transparent } to { transform:none; background:#ffda74 } }
 </style>

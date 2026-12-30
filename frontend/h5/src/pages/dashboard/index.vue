@@ -10,6 +10,12 @@ import StudentNav from '../../components/StudentNav.vue'
 import { NativeActionButton } from '../../components/nativeControls'
 
 const student = ref<StudentDashboard>()
+const selectedShift = ref('')
+const visibleShifts = computed(() => {
+  const shifts = student.value?.shifts ?? []
+  const selected = shifts.find(item => item.shift.shiftId === selectedShift.value)
+  return selected ? [selected] : shifts.slice(0, 1)
+})
 import { preferences } from '../../components/preferences'
 import { getMyShifts } from '@xiaofeng/api/recruitment'
 const name=ref('')
@@ -18,7 +24,7 @@ const model=computed(()=>student.value||employer.value)
 const todos=computed(()=>model.value?.todos.filter(item=>item.count>0)||[])
 const tools=computed(()=>employer.value?[
   ['jobs','新增岗位','employer-shifts/index?view=create'],['calendar','班次管理','employer-shifts/index'],
-  ['time','工时审核','employer-work-hours/index'],['money','结算核实','settlements/index?appealStatus=PENDING_UNIT']
+  ['time','工时审核','employer-work-hours/index'],['money','申诉核实','settlements/index?appealStatus=PENDING_UNIT']
 ]:[
   ['jobs','找岗位','jobs/index'],['calendar','我的考勤','attendance/index'],
   ['time','查工时','work-hours/index'],['money','个人结算','settlements/index']
@@ -43,7 +49,12 @@ async function load() {
     applying.value=undefined
     if (actor.roles.includes('STUDENT')) {
       student.value = (await getStudentDashboard()).data
-      if (!student.value.shifts.length) {
+      const shifts = student.value.shifts
+      if (!shifts.some(item => item.shift.shiftId === selectedShift.value)) {
+        const next = shifts.find(item => item.assignment?.status === 'ACTIVE')
+        selectedShift.value = (next ?? shifts[0])?.shift.shiftId ?? ''
+      }
+      if (!shifts.length) {
         try { applying.value=(await getMyShifts({view:'APPLYING',page:1})).data.total }
         catch { applying.value=undefined }
       }
@@ -98,12 +109,22 @@ onShow(load)
       </view>
       <template v-else-if="model">
         <template v-if="student">
-          <view v-for="item in student.shifts" :key="item.shift.shiftId" class="ticket">
+          <view v-if="student.shifts.length > 1" class="shift-picker" aria-label="切换今日班次">
+            <NativeActionButton v-for="slot in student.shifts" :key="slot.shift.shiftId"
+              class="shift-tab" :class="{current:selectedShift === slot.shift.shiftId}"
+              :aria-pressed="selectedShift === slot.shift.shiftId"
+              @click="selectedShift = slot.shift.shiftId">
+              {{ timeLabel(slot.shift.startAt).slice(11) }} – {{ timeLabel(slot.shift.endAt).slice(11) }}
+            </NativeActionButton>
+          </view>
+          <view v-for="item in visibleShifts" :key="item.shift.shiftId" class="ticket" aria-live="polite">
             <view class="v2-between"><text class="caption">今日工作证</text><text class="tag">{{item.assignment?.status==='COMPLETED'?'已结束':'已录用'}}</text></view>
             <view class="hour">{{ timeLabel(item.shift.startAt).slice(11) }} <text>—</text> {{timeLabel(item.shift.endAt).slice(11)}}</view>
             <navigator :url="'/pages/my-shifts/index?shiftId='+item.shift.shiftId+'&applicationId='+item.application.applicationId">
-              <view class="v2-between"><text class="title">{{item.postTitle}}</text><text>›</text></view>
-              <view class="mobile-hint">{{item.location.name}} · {{item.location.address}}</view>
+              <view class="ticket-details">
+                <view class="v2-between"><text class="title">{{item.postTitle}}</text><text>›</text></view>
+                <view class="mobile-hint">{{item.location.name}} · {{item.location.address}}</view>
+              </view>
             </navigator>
             <view class="tear"/>
             <navigator v-if="item.assignment" :url="'/pages/attendance/index?assignmentId='+item.assignment.assignmentId" class="mobile-primary">
@@ -146,7 +167,7 @@ onShow(load)
             <view v-if="!employer.shifts.length" class="mobile-hint v2-row">今天暂无班次</view>
             <navigator v-for="item in employer.shifts" :key="item.shiftId" class="v2-row" :url="'/pages/employer-shifts/index?shiftId='+item.shiftId">
               <text>{{timeLabel(item.startAt).slice(11)}} – {{timeLabel(item.endAt).slice(11)}}</text>
-              <text>{{item.status==='OPEN'?'空缺 '+item.remainingSeats+' 人':'已结束'}}　›</text>
+              <text>{{item.status==='OPEN'?'空缺 '+item.remainingSeats+' 人':item.status==='CANCELLED'?'已取消':'已结束'}}　›</text>
             </navigator>
           </view>
         </template>
@@ -169,6 +190,7 @@ onShow(load)
 .quiet .mascot{animation:none}@media(prefers-reduced-motion:reduce){.mascot{animation:none}}
 .mobile-content{margin:-60px auto 0;padding-top:0;position:relative}
 .ticket,.tools,.list{background:white;border-radius:22px;box-shadow:0 5px 18px #54390009}
+.ticket-details { width:100%; overflow-wrap:anywhere }
 .ticket{margin-bottom:16px;padding:20px}.caption{font-weight:700;letter-spacing:.3px}
 .tag{border-radius:18px;background:#e6f4ec;color:#13533e;padding:4px 12px;font-size:13px}
 .hour,.amount{font:700 clamp(30px,9vw,40px) Arial;letter-spacing:-1px;margin:17px 0 7px}
@@ -182,8 +204,18 @@ onShow(load)
 .section>navigator,.section>uni-navigator{display:inline-flex;align-items:center;min-height:44px;padding:0 4px}
 .metrics{font-size:13px;text-align:center;margin:4px 0 18px}.metrics>navigator,.metrics>uni-navigator{flex:1}
 .amount{font-size:28px;color:#135344}.unit .mobile-primary{background:#103d36;color:white}
-.tools{padding:15px 4px;border-radius:18px}.tool{flex:1;text-align:center;font-size:13px}
+.tools{padding:15px 4px;border-radius:18px}.tool{flex:1;min-width:0;text-align:center;font-size:13px;white-space:nowrap}
 .tool-icon{width:40px;height:40px;border-radius:14px;background:#fff1c9;display:flex;align-items:center;justify-content:center;margin:0 auto 6px}
 .tool:nth-child(even) .tool-icon{background:#e1f1ea}.tool-icon image,.tool-icon uni-image{width:23px;height:23px}
 @media(max-width:350px){.mascot{width:96px;height:108px}.sun{padding-inline:16px}.ticket{padding:16px}.hour{font-size:28px}}
+.shift-picker { display:flex; flex-wrap:wrap; gap:6px; padding:5px; border-radius:18px; margin-bottom:10px; background:#fff9e8 }
+.shift-tab { flex:1 0 112px; display:flex; justify-content:center; align-items:center; font:600 14px Arial; min-height:44px; border:none; border-radius:14px; background:transparent; color:#405851; padding:0 }
+.shift-tab.current { color:white; background:#103d36 }
+@media (prefers-reduced-motion:no-preference) {
+  .home:not(.quiet) .ticket { animation:ticket-in .22s ease-out }
+  .home:not(.quiet) .tool-icon,.home:not(.quiet) .mobile-primary,.home:not(.quiet) .shift-tab { transition:transform .14s ease,background-color .16s ease }
+  .home:not(.quiet) .tool:active .tool-icon { transform:translateY(-3px) }
+  .home:not(.quiet) .mobile-primary:active { transform:scale(.98) }
+}
+@keyframes ticket-in { from { opacity:.6; transform:translateY(6px) } to { opacity:1; transform:none } }
 </style>

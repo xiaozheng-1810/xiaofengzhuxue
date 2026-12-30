@@ -3,7 +3,7 @@ import { ApiError, currentUser, errorMessage } from '@xiaofeng/api'
 import { locationIssues, reviewLocation, attendanceLabels, listMakeups, markNoShow, reviewMakeup, shiftAttendance,
   type Attendance, type Makeup } from '@xiaofeng/api/attendance'
 import { cancelShift, decideApplication, decideLeave, getEmployerShifts, getRoster, listApplications, listLeaves, listShiftChanges,
-  proposeShiftChange, sendInvitations, shiftChangeLabels, timeLabel, type Application, type Assignment, type LeaveRequest, type Shift,
+  proposeShiftChange, sendInvitations, shiftChangeLabels, shiftPeriod, timeLabel, type Application, type Assignment, type LeaveRequest, type Shift,
   type ShiftChange } from '@xiaofeng/api/recruitment'
 import { getShiftTodoItems, getTodoShifts, shiftTodo, todoLabels, type ShiftTodo } from '@xiaofeng/api/dashboard'
 import { ref } from 'vue'
@@ -210,7 +210,7 @@ useH5PageQuery('/pages/employer-shifts/index', query => {
       <p v-if="error" class="mobile-error" role="alert">{{ error }}</p>
       <p v-if="feedback" role="status">{{ feedback }}</p>
       <p v-if="loading" role="status">正在读取班次</p>
-      <view v-if="ready && !todo && !selected && view !== 'attendance'" class="mobile-actions mobile-stack">
+      <view v-if="ready && !todo && !selected && view !== 'attendance' && view !== 'create'" class="filter-tabs mobile-stack">
         <navigator class="mobile-choice" :class="{ chosen: view !== 'shifts' }" open-type="redirect" url="/pages/employer-shifts/index?view=posts">本单位岗位</navigator>
         <navigator class="mobile-choice" :class="{ chosen: view === 'shifts' }" open-type="redirect" url="/pages/employer-shifts/index">班次管理</navigator>
       </view>
@@ -219,7 +219,7 @@ useH5PageQuery('/pages/employer-shifts/index', query => {
         <navigator v-if="!todo && view === 'shifts'" class="mobile-primary mobile-stack" url="/pages/employer-shifts/index?view=create">新建岗位</navigator>
         <navigator v-if="todo" class="mobile-link" url="/pages/employer-shifts/index" open-type="redirect">查看全部班次</navigator>
         <view v-for="shift in shifts" :key="shift.shiftId" class="mobile-card mobile-stack">
-          <h2 class="mobile-card-title">{{ timeLabel(shift.startAt) }} 至 {{ timeLabel(shift.endAt) }}</h2>
+          <h2 class="mobile-card-title">{{ shiftPeriod(shift.startAt, shift.endAt) }}</h2>
           <p>班次 {{ shift.shiftId }} · {{ shift.status === 'OPEN' ? '空缺 ' + shift.remainingSeats + ' / ' + shift.capacity : shift.status === 'ENDED' ? '已结束' : '已取消' }}</p>
           <NativeActionButton class="mobile-choice" @click="open(shift)">{{ view === 'attendance' ? '查看现场名单' : '查看班次' }}</NativeActionButton>
         </view>
@@ -236,7 +236,7 @@ useH5PageQuery('/pages/employer-shifts/index', query => {
         <NativeActionButton class="mobile-link" @click="focused = ''; selected = undefined; action = undefined; load()">返回班次列表</NativeActionButton>
         <view v-if="!loading && (!error || action || detailTotal || candidates.length || roster.length || attendance.length)" class="mobile-card mobile-stack">
           <h2 class="mobile-card-title">班次 {{ selected.shiftId }}</h2>
-          <p>{{ timeLabel(selected.startAt) }} 至 {{ timeLabel(selected.endAt) }} · 空缺 {{ selected.remainingSeats }}</p>
+          <p>{{ shiftPeriod(selected.startAt, selected.endAt) }} · 空缺 {{ selected.remainingSeats }}</p>
           <NativeActionButton v-if="view === 'shifts' && !todo && selected.status === 'OPEN'" class="mobile-choice" @click="begin('cancel',selected.shiftId)">整班取消</NativeActionButton>
           <template v-if="view === 'shifts' && (!todo || todo === 'APPLICATION' || todo === 'WAITLIST')">
           <h3 class="mobile-card-subtitle">报名与候补</h3>

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ApiError, errorMessage, type DictionaryItem } from '@xiaofeng/api'
 import { addShifts, chinaTime, createPost, getCategories, getEmployerPost, getEmployerPosts, getEmployerShifts,
-  getLocations, submitPost, timeLabel, updatePost, type Location, type Post, type PostDraft, type Shift, type Subsidy } from '@xiaofeng/api/recruitment'
-import { onMounted, reactive, ref } from 'vue'
+  getLocations, preparePostDraft, shiftPeriod, submitPost, timeLabel, updatePost, type Location, type Post, type Shift, type Subsidy } from '@xiaofeng/api/recruitment'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { NativeActionButton, NativeForm, NativeTextInput } from '../../components/nativeControls'
 
 // #ifdef H5
@@ -29,6 +29,10 @@ const message = ref('')
 const blank = () => ({ title: '', description: '', eligibility: '', locationId: '', categoryId: '', hourlyRate: '',
   amount: '', condition: 'FULL_SHIFT' as Subsidy['condition'], minutes: '' })
 const form = reactive(blank())
+const attempted = ref(false)
+const checked = computed(() => preparePostDraft({ ...form, thresholdMinutes: form.minutes }))
+const issues = computed(() => attempted.value ? checked.value.issues : {})
+const invalidFields = computed(() => Object.values(issues.value))
 const blankShift = () => ({ startAt: '', endAt: '', applicationDeadlineAt: '', capacity: '1' })
 const shift = reactive(blankShift())
 
@@ -43,6 +47,11 @@ async function run(action: () => Promise<void>) {
     error.value = failure instanceof ApiError && failure.fields.length
       ? failure.fields.map(issue => issue.message).join('，') : errorMessage(failure)
   } finally { busy.value = false }
+}
+
+function backToPosts() {
+  if (props.create) uni.redirectTo({ url: '/pages/employer-shifts/index?view=posts' })
+  else void run(() => list(page.value))
 }
 
 async function list(target = 1) {
@@ -76,6 +85,7 @@ function browseShifts(target: number) {
 }
 
 function edit() {
+  attempted.value = false
   const draft = post.value?.draft
   Object.assign(form, blank(), draft, { eligibility: draft?.eligibility ?? '', amount: draft?.subsidy?.amount ?? '',
     condition: draft?.subsidy?.condition ?? 'FULL_SHIFT', minutes: String(draft?.subsidy?.thresholdMinutes ?? '') })
@@ -84,31 +94,20 @@ function edit() {
   error.value = message.value = ''
 }
 
-function money(value: string) {
-  if (!/^\d{1,10}(\.\d{1,2})?$/.test(value.trim()) || !/[1-9]/.test(value)) return ''
-  const [whole, fraction = ''] = value.trim().split('.')
-  return whole + '.' + fraction.padEnd(2, '0')
-}
-
 function save() {
-  const hourlyRate = money(form.hourlyRate)
-  if (!form.title.trim() || !form.description.trim() || !form.categoryId || !form.locationId) {
-    error.value = '请填写岗位名称、工作内容，并选择类别和地点'
+  attempted.value = true
+  error.value = ''
+  const input = checked.value.draft
+  if (!input) {
+    // #ifdef H5
+    nextTick(() => {
+      const first = document.querySelector<HTMLElement>('.posts .field-issue')
+      first?.parentElement?.querySelector<HTMLElement>('input,select,textarea')?.focus()
+      first?.scrollIntoView({ block: 'center' })
+    })
+    // #endif
     return
   }
-  const needsMinutes = form.condition === 'MIN_APPROVED_MINUTES'
-  const subsidy = form.amount.trim() ? { amount: money(form.amount), condition: form.condition,
-    thresholdMinutes: needsMinutes ? Number(form.minutes) : undefined } : null
-  if (!hourlyRate || (subsidy && !subsidy.amount)) {
-    error.value = '时薪与补贴须大于零，最多保留两位小数'
-    return
-  }
-  if (subsidy && needsMinutes && !/^[1-9]\d*$/.test(form.minutes)) {
-    error.value = '请填写领补贴所需的核定分钟数'
-    return
-  }
-  const input: PostDraft = { title: form.title.trim(), description: form.description.trim(), eligibility: form.eligibility.trim(),
-    categoryId: form.categoryId, locationId: form.locationId, hourlyRate, subsidy }
   void run(async () => {
     const { data } = post.value ? await updatePost(post.value.postId, input) : await createPost(input)
     message.value = '岗位草稿已保存'
@@ -170,13 +169,18 @@ onMounted(start)
 
 <template>
   <view class="posts">
-  <NativeActionButton v-if="post || editing" class="mobile-link mobile-stack" :disabled="busy" @click="run(() => list(page))">返回岗位列表</NativeActionButton>
+  <NativeActionButton v-if="post && !editing" class="mobile-link mobile-stack" :disabled="busy" @click="backToPosts">返回岗位列表</NativeActionButton>
   <p v-if="message" role="status" class="mobile-status">{{ message }}</p>
   <p v-if="busy" role="status">正在处理岗位资料</p>
   <p v-if="error && !editing && !scheduling" class="mobile-error" role="alert">{{ error }}</p>
-  <NativeForm v-if="editing" class="mobile-card mobile-stack" @submit.prevent="save">
-    <h2 class="mobile-card-title">{{ post ? '编辑岗位' : '新建岗位' }}</h2>
-    <view class="mobile-field"><text>岗位名称</text><NativeTextInput v-model="form.title" class="mobile-input" aria-label="岗位名称" maxlength="160" /></view>
+  <NativeForm v-if="editing" class="mobile-card mobile-stack post-editor" @submit.prevent="save">
+    <view class="record-head">
+      <h2 class="mobile-card-title">{{ post ? '编辑岗位' : '新建岗位' }}</h2>
+      <NativeActionButton class="mobile-link editor-back" :disabled="busy" @click="backToPosts">返回岗位列表</NativeActionButton>
+    </view>
+    <view v-if="!post" class="editor-guide">先保存草稿，再添加班次并提交审批。</view>
+    <view class="mobile-field"><text>岗位名称</text><NativeTextInput v-model="form.title" placeholder="例如，图书馆整理助理" class="mobile-input" aria-label="岗位名称" maxlength="160" />
+      <view v-if="issues.title" class="field-issue">{{ issues.title }}</view></view>
     <view class="mobile-field"><text>岗位类别</text>
       <!-- #ifdef H5 -->
       <WebSelect v-model="form.categoryId" aria-label="岗位类别" placeholder="请选择类别" :options="categories.map(item=>({value:item.itemId,label:item.name}))" />
@@ -186,6 +190,7 @@ onMounted(start)
         <view class="mobile-input">{{ categories.find(item => item.itemId === form.categoryId)?.name || '请选择类别' }}</view>
       </picker>
       <!-- #endif -->
+      <view v-if="issues.categoryId" class="field-issue">{{ issues.categoryId }}</view>
     </view>
     <view class="mobile-field"><text>工作地点</text>
       <!-- #ifdef H5 -->
@@ -196,11 +201,16 @@ onMounted(start)
         <view class="mobile-input">{{ locations.find(item => item.locationId === form.locationId)?.name || '请选择地点' }}</view>
       </picker>
       <!-- #endif -->
+      <view v-if="issues.locationId" class="field-issue">{{ issues.locationId }}</view>
     </view>
-    <view class="mobile-field"><text>工作内容</text><textarea v-model="form.description" class="mobile-input post-description" aria-label="工作内容" :maxlength="16000" /></view>
+    <view class="mobile-field"><text>工作内容</text><textarea v-model="form.description" placeholder="说明主要任务和工作要求" class="mobile-input post-description" aria-label="工作内容" :maxlength="16000" />
+      <view v-if="issues.description" class="field-issue">{{ issues.description }}</view></view>
     <view class="mobile-field"><text>报名资格（选填）</text><NativeTextInput v-model="form.eligibility" class="mobile-input" aria-label="报名资格" maxlength="16000" /></view>
-    <view class="mobile-field"><text>时薪（元）</text><NativeTextInput v-model="form.hourlyRate" class="mobile-input" aria-label="时薪" inputmode="decimal" /></view>
-    <view class="mobile-field"><text>每班补贴（元，选填）</text><NativeTextInput v-model="form.amount" class="mobile-input" aria-label="每班补贴" inputmode="decimal" /></view>
+    <h3 class="mobile-card-subtitle pay-heading">薪酬与补贴</h3>
+    <view class="mobile-field"><text>时薪（元）</text><NativeTextInput v-model="form.hourlyRate" placeholder="例如 20.00" class="mobile-input" aria-label="时薪" inputmode="decimal" />
+      <view v-if="issues.hourlyRate" class="field-issue">{{ issues.hourlyRate }}</view></view>
+    <view class="mobile-field"><text>每班补贴（元，选填）</text><NativeTextInput v-model="form.amount" placeholder="无补贴请留空" class="mobile-input" aria-label="每班补贴" inputmode="decimal" />
+      <view v-if="issues.amount" class="field-issue">{{ issues.amount }}</view></view>
     <view v-if="form.amount" class="mobile-field"><text>补贴条件</text>
       <!-- #ifdef H5 -->
       <WebSelect v-model="form.condition" aria-label="补贴条件" :options="conditions.map(item=>({value:item,label:benefits[item]}))" />
@@ -212,9 +222,11 @@ onMounted(start)
       <!-- #endif -->
       <template v-if="form.condition === 'MIN_APPROVED_MINUTES'">
         <text>最低核定分钟数</text><NativeTextInput v-model="form.minutes" class="mobile-input" aria-label="最低核定分钟数" inputmode="numeric" />
+        <view v-if="issues.thresholdMinutes" class="field-issue">{{ issues.thresholdMinutes }}</view>
       </template>
     </view>
     <p v-if="error" class="mobile-error" role="alert">{{ error }}</p>
+    <view v-if="invalidFields.length" role="alert" class="mobile-error">{{ invalidFields[0] }}{{ invalidFields.length > 1 ? '，共 ' + invalidFields.length + ' 项待完善' : '' }}</view>
     <NativeActionButton v-if="!busy && (!categories.length || !locations.length)" class="mobile-choice" @click="start">重新获取类别和地点</NativeActionButton>
     <NativeActionButton type="submit" class="mobile-primary" :disabled="busy">保存草稿</NativeActionButton>
   </NativeForm>
@@ -231,7 +243,7 @@ onMounted(start)
     <view class="mobile-card mobile-stack">
       <h2 class="mobile-card-title">开放班次 · {{ shiftTotal }}</h2>
       <view v-for="row in shifts" :key="row.shiftId" class="mobile-subsection">
-        <p>{{ timeLabel(row.startAt) }} 至 {{ timeLabel(row.endAt) }}</p>
+        <p>{{ shiftPeriod(row.startAt, row.endAt) }}</p>
         <p class="mobile-hint">招 {{ row.capacity }} 人 · 报名截止 {{ timeLabel(row.applicationDeadlineAt) }}</p>
         <navigator :url="'/pages/employer-shifts/index?shiftId=' + row.shiftId" class="mobile-link">管理班次</navigator>
       </view>
@@ -263,8 +275,11 @@ onMounted(start)
     <NativeActionButton v-if="error" class="mobile-link" :disabled="busy" @click="start">重新加载</NativeActionButton>
     <p v-if="!busy && !error && !posts.length" role="status">本单位还没有岗位</p>
     <view v-for="row in posts" :key="row.postId" class="mobile-card mobile-stack">
-      <h2 class="mobile-card-title">{{ row.draft.title }}</h2>
-      <p>{{ labels[row.status] }} · {{ row.draft.hourlyRate }} 元/小时</p>
+      <view class="record-head">
+        <h2 class="mobile-card-title">{{ row.draft.title }}</h2>
+        <text class="mobile-status">{{ labels[row.status] }}</text>
+      </view>
+      <view class="mobile-value">{{ row.draft.hourlyRate }} 元/小时</view>
       <NativeActionButton class="mobile-choice" :disabled="busy" @click="run(() => detail(row))">查看岗位与班次</NativeActionButton>
     </view>
     <view v-if="total > 20" class="mobile-actions">
@@ -275,5 +290,10 @@ onMounted(start)
   </view>
 </template>
 <style scoped>
+.mobile-value { margin:6px 0 12px; font-size:19px }
+.record-head .editor-back { margin:0; padding:0; font-size:14px }
+.field-issue { color:#a72525; font-size:13px; margin-top:5px }
+.editor-guide { color:#315b50; background:#edf6ef; border-radius:10px; padding:10px 12px; margin:10px 0 18px; font-size:14px }
+.post-editor .pay-heading { border-top:1px solid #e1eae4; padding-top:16px; margin:20px 0 14px }
 .post-description { min-height: 100px; padding-block: 10px; }
 </style>

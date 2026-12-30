@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ApiError, errorMessage } from '@xiaofeng/api'
-import { getMyShift, getMyShifts, respondInvitation, respondShiftChange, submitLeave, timeLabel, withdrawApplication,
+import { getMyShift, getMyShifts, respondInvitation, respondShiftChange, submitLeave, shiftPeriod, timeLabel, withdrawApplication,
   type MyShift } from '@xiaofeng/api/recruitment'
 import { getPendingChanges, getPendingInvitations, todoLabels } from '@xiaofeng/api/dashboard'
 import type { Invitation, ShiftChange } from '@xiaofeng/api/recruitment'
@@ -200,8 +200,8 @@ useH5PageQuery('/pages/my-shifts/index', query => {
       </view>
       <view v-for="change in changes" :key="change.requestId" class="mobile-card mobile-stack">
         <h2 class="mobile-card-title">调班请求</h2>
-        <p>原班 {{ timeLabel(change.fromShift.startAt) }} 至 {{ timeLabel(change.fromShift.endAt) }}</p>
-        <p>目标 {{ timeLabel(change.toShift.startAt) }} 至 {{ timeLabel(change.toShift.endAt) }}</p>
+        <p>原班 {{ shiftPeriod(change.fromShift.startAt, change.fromShift.endAt) }}</p>
+        <p>目标 {{ shiftPeriod(change.toShift.startAt, change.toShift.endAt) }}</p>
         <p v-if="change.reason">{{ change.reason }}</p>
         <p>答复截止 {{ timeLabel(change.expiresAt) }}</p>
         <view class="mobile-actions">
@@ -211,7 +211,7 @@ useH5PageQuery('/pages/my-shifts/index', query => {
       </view>
       <view v-for="item in items" :key="item.application.applicationId" class="mobile-card mobile-stack">
         <h2 class="mobile-card-title">{{ item.postTitle }}</h2>
-        <p>{{ timeLabel(item.shift.startAt) }} 至 {{ timeLabel(item.shift.endAt) }}</p>
+        <p>{{ shiftPeriod(item.shift.startAt, item.shift.endAt) }}</p>
         <p>{{ item.location.name }} · {{ item.location.address }}</p>
         <p class="mobile-status">{{ statusNames[item.assignment?.status ?? item.application.status] }}</p>
         <p v-if="item.assignment">{{ item.assignment.hourlyRate }} 元/小时</p>
@@ -231,7 +231,7 @@ useH5PageQuery('/pages/my-shifts/index', query => {
         </view>
         <view v-for="change in item.shiftChangeRequests" :key="change.requestId" class="mobile-subsection">
           <p>调班 · {{ statusNames[change.status] }}</p>
-          <p>目标 {{ timeLabel(change.toShift.startAt) }} 至 {{ timeLabel(change.toShift.endAt) }}</p>
+          <p>目标 {{ shiftPeriod(change.toShift.startAt, change.toShift.endAt) }}</p>
           <p v-if="change.status === 'PENDING'">答复截止 {{ timeLabel(change.expiresAt) }}</p>
           <p v-if="change.reason">{{ change.reason }}</p>
           <view v-if="change.status === 'PENDING'" class="mobile-actions">

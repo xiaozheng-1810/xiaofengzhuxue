@@ -77,7 +77,7 @@ onShow(load)
   <view class="mobile-page">
     <view class="mobile-header"><h1 class="mobile-title">消息</h1></view><StudentNav :employer="employer" />
     <main class="mobile-content">
-      <view class="mobile-actions mobile-stack">
+      <view class="filter-tabs mobile-stack">
         <NativeActionButton class="mobile-choice" :class="{ chosen: !unread }" :aria-pressed="!unread"
           @click="unread = false; page = 1; load()">全部消息</NativeActionButton>
         <NativeActionButton class="mobile-choice" :class="{ chosen: unread }" :aria-pressed="unread"
@@ -88,12 +88,17 @@ onShow(load)
       <p v-if="pending" role="status">正在读取消息</p>
       <p v-else-if="!items.length && !error" role="status">暂无消息</p>
       <view v-for="row in items" :key="row.messageId" class="mobile-card mobile-stack">
-        <h2 class="mobile-card-title">{{ row.title }}</h2>
+        <view class="record-head">
+          <h2 class="mobile-card-title">{{ row.title }}</h2>
+          <text v-if="!row.readAt" class="unread-label">未读</text>
+        </view>
         <p>{{ row.summary }}</p>
-        <p class="mobile-hint">{{ timeLabel(row.createdAt) }} · {{ row.readAt ? '已读' : '未读' }}</p>
+        <view class="message-footer">
+          <text class="mobile-hint">{{ timeLabel(row.createdAt) }}{{ row.readAt ? ' · 已读' : '' }}</text>
         <NativeActionButton v-if="row.target && destination(row.target)" class="mobile-choice" :disabled="!!working"
           @click="open(row,true)">查看事项</NativeActionButton>
         <NativeActionButton v-else-if="!row.readAt" class="mobile-choice" :disabled="!!working" @click="open(row,false)">标记已读</NativeActionButton>
+        </view>
       </view>
       <view v-if="total > 20" class="mobile-actions">
         <NativeActionButton class="mobile-choice" :disabled="page <= 1" @click="page--; load()">上一页</NativeActionButton>
@@ -103,3 +108,9 @@ onShow(load)
     </main>
   </view>
 </template>
+
+<style scoped>
+.unread-label { color:#814606; background:#fff2ca; padding:2px 9px; border-radius:12px; font-size:13px; flex:none }
+.message-footer { display:flex; align-items:center; flex-wrap:wrap; gap:6px; justify-content:space-between; margin-top:10px }
+.message-footer .mobile-choice { width:auto; padding:0 12px; font-size:14px }
+</style>

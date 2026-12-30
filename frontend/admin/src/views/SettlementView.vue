@@ -30,6 +30,9 @@ const page = ref(1)
 const appealPage = ref(1)
 const appealTotal = ref(0)
 const selected = ref<Settlement[]>([])
+const drafts = computed(() => selected.value.filter(row => row.status === 'DRAFT'))
+const published = computed(() => selected.value.filter(row => row.status === 'PUBLISHED'))
+const staleSelection = computed(() => selected.value.some(row => row.month !== filters.value.month))
 const current = ref<Settlement>()
 const currentAppeal = ref<Appeal>()
 const choices = ref<WorkHours[]>([])
@@ -169,7 +172,9 @@ async function change(action: 'publish'|'finalize', targets: Target[], month = f
   error.value = ''
   formError.value = ''
   try {
-    await ElMessageBox.confirm(action === 'publish' ? '公示后开始计算各自的申诉期。' : '定稿后原明细将保持只读。',
+    const scope = month + '，共 ' + targets.length + ' 份。'
+    const period = dates.value ? '公示 ' + dates.value + ' 天。' : '按默认公示期执行。'
+    await ElMessageBox.confirm(scope + (action === 'publish' ? period + '公示后开始计算各自的申诉期。' : '定稿后原明细将保持只读。'),
       action === 'publish' ? '确认公示' : '确认定稿')
     const output = action === 'publish'
       ? (await publishStatements(month, targets, dates.value)).data.map(item => describe(item,'已公示'))
@@ -188,8 +193,8 @@ async function change(action: 'publish'|'finalize', targets: Target[], month = f
 const originalTarget = (row: Settlement): Target => ({ kind: 'STATEMENT', id: row.statementId })
 
 function batch(action: 'publish'|'finalize') {
-  const state = action === 'publish' ? 'DRAFT' : 'PUBLISHED'
-  const targets = selected.value.filter(row => row.status === state).map(originalTarget)
+  if (staleSelection.value || loading.value) return
+  const targets = (action === 'publish' ? drafts.value : published.value).map(originalTarget)
   if (!targets.length) { error.value = action === 'publish' ? '请勾选待公示月结单' : '请勾选已公示月结单'; return }
   void change(action, targets)
 }
@@ -241,8 +246,7 @@ onMounted(async () => {
     <div class="page-heading"><h1 id="settlements-title">{{ center ? '结算与公示' : '本单位结算' }}</h1></div>
     <p v-if="notice" class="success-notice" role="status">{{ notice }}</p>
     <div v-if="error" class="error-row"><ElAlert :title="error" type="error" :closable="false" /><ElButton @click="load">重试</ElButton></div>
-    <div class="content-panel">
-      <template v-if="!appealStatus">
+    <div v-if="!appealStatus" class="content-panel">
       <div class="section-actions">
         <label for="settlement-month">结算月份</label><input id="settlement-month" v-model="filters.month" type="month" class="date-field">
         <ElSelect v-model="filters.status" aria-label="状态" placeholder="全部状态" clearable class="compact-filter">
@@ -253,26 +257,33 @@ onMounted(async () => {
         <ElButton type="primary" @click="filter">查询</ElButton>
         <ElButton @click="exportList">导出定稿清单</ElButton>
       </div>
-      <div v-if="center" class="section-actions">
-        <ElButton type="primary" @click="openGenerate">生成月结单</ElButton>
+      <div class="statement-heading">
+        <h2>月结单 <span>{{ total }} 份</span></h2>
+        <ElButton v-if="center" type="primary" @click="openGenerate">生成月结单</ElButton>
+      </div>
+      <div v-if="center" class="batch-bar">
+        <strong aria-live="polite">已选 {{ selected.length }} 份</strong>
         <label for="publish-days">本次公示天数</label><ElInputNumber id="publish-days" v-model="dates" :precision="0" :min="1" placeholder="按默认规则" />
-        <ElButton :disabled="!selected.length" :loading="saving" @click="batch('publish')">批量公示</ElButton>
-        <ElButton :disabled="!selected.length" :loading="saving" @click="batch('finalize')">批量定稿</ElButton>
+        <ElButton :disabled="!drafts.length || staleSelection || loading" :loading="saving" @click="batch('publish')">批量公示（{{ drafts.length }}）</ElButton>
+        <ElButton :disabled="!published.length || staleSelection || loading" :loading="saving" @click="batch('finalize')">批量定稿（{{ published.length }}）</ElButton>
+        <span v-if="staleSelection" role="alert">月份已更改，请重新查询并选择月结单。</span>
       </div>
       <ElTable v-loading="loading" :data="rows" row-key="statementId" empty-text="暂无月结单"
         @selection-change="(items: Settlement[]) => selected = items">
-        <ElTableColumn v-if="center" type="selection" width="44" />
+        <ElTableColumn v-if="center" type="selection" width="44" :selectable="(row: Settlement) => row.status !== 'FINALIZED'" />
         <ElTableColumn prop="statementId" label="月结单 ID" min-width="110" />
         <ElTableColumn prop="studentId" label="学生 ID" min-width="104" />
         <ElTableColumn prop="month" label="月份" min-width="104" />
-        <ElTableColumn label="金额（元）" min-width="123"><template #default="{row}">{{ row.totals.amount }}</template></ElTableColumn>
+        <ElTableColumn label="计薪（分钟）" min-width="122" align="right"><template #default="{row}">{{ row.totals.payableMinutes }}</template></ElTableColumn>
+        <ElTableColumn label="金额（元）" min-width="123" align="right"><template #default="{row}"><strong>{{ row.totals.amount }}</strong></template></ElTableColumn>
         <ElTableColumn label="状态" min-width="108"><template #default="{row}"><ElTag>{{ settlementLabels[row.status as Settlement['status']] }}</ElTag></template></ElTableColumn>
         <ElTableColumn label="操作" width="100"><template #default="{row}"><ElButton link type="primary" @click="detail(row.statementId)">查看明细</ElButton></template></ElTableColumn>
       </ElTable>
       <ElPagination v-if="total > 20" class="pagination" v-model:current-page="page" :page-size="20" :total="total"
         layout="total, prev, pager, next" @current-change="load" />
-      </template>
-      <h2 id="appeals">{{ appealStatus ? appealLabels[appealStatus] : '' }}结算申诉</h2>
+    </div>
+    <div class="content-panel" :class="{ 'section-panel': !appealStatus }">
+      <h2 class="appeal-heading" id="appeals">{{ appealStatus ? appealLabels[appealStatus] : '' }}结算申诉 <span>{{ appealTotal }} 件</span></h2>
       <ElTable v-loading="loading" :data="appeals" empty-text="暂无申诉">
         <ElTableColumn prop="studentId" label="月结单 ID" min-width="112"><template #default="{row}">{{ row.statementId }}</template></ElTableColumn>
         <ElTableColumn prop="reason" label="申诉原因" min-width="208" />
@@ -288,14 +299,18 @@ onMounted(async () => {
       <p v-if="detailLoading" role="status">正在读取月结明细</p>
       <ElAlert v-if="formError && !supplementOpen" :title="formError" type="error" :closable="false" class="form-error" />
       <template v-if="current">
-        <p>{{ current.month }} · {{ settlementLabels[current.status] }} · 合计 {{ current.totals.amount }} 元</p>
+        <div class="statement-summary">
+          <div><strong>{{ current.month }} 月结单</strong><ElTag>{{ settlementLabels[current.status] }}</ElTag></div>
+          <div>计薪 <strong>{{ current.totals.payableMinutes }} 分钟</strong></div>
+          <div>合计 <strong class="statement-amount">{{ current.totals.amount }} 元</strong></div>
+        </div>
         <p v-if="current.publication">个人申诉截止 {{ timeLabel(current.publication.appealDeadlineAt) }}（北京时间）</p>
         <ElTable :data="current.lines" empty-text="暂无原单明细">
           <ElTableColumn prop="postTitle" label="岗位" min-width="150" />
-          <ElTableColumn prop="payableMinutes" label="计薪分钟" min-width="105" />
-          <ElTableColumn prop="wages" label="酬金（元）" min-width="104" />
-          <ElTableColumn prop="subsidyAmount" label="补贴（元）" min-width="104" />
-          <ElTableColumn prop="amount" label="金额（元）" min-width="104" />
+          <ElTableColumn align="right" prop="payableMinutes" label="计薪分钟" min-width="105" />
+          <ElTableColumn align="right" prop="wages" label="酬金（元）" min-width="104" />
+          <ElTableColumn align="right" prop="subsidyAmount" label="补贴（元）" min-width="104" />
+          <ElTableColumn align="right" prop="amount" label="金额（元）" min-width="104" />
         </ElTable>
         <div v-if="center" class="section-actions">
           <ElButton v-if="current.status === 'DRAFT'" type="primary" :loading="saving" @click="change('publish',[originalTarget(current)],current.month)">公示原单</ElButton>
@@ -308,8 +323,8 @@ onMounted(async () => {
           <p v-if="row.publication">申诉截止 {{ timeLabel(row.publication.appealDeadlineAt) }}</p>
           <ElTable :data="row.lines" empty-text="暂无补结明细">
             <ElTableColumn prop="postTitle" label="岗位" min-width="145" />
-            <ElTableColumn prop="payableMinutes" label="计薪分钟" min-width="110" />
-            <ElTableColumn prop="amount" label="补结金额（元）" min-width="126" />
+            <ElTableColumn align="right" prop="payableMinutes" label="计薪分钟" min-width="110" />
+            <ElTableColumn align="right" prop="amount" label="补结金额（元）" min-width="126" />
           </ElTable>
           <div v-if="center" class="section-actions">
             <ElButton v-if="row.status === 'DRAFT'" :loading="saving" @click="change('publish',[{kind:'SUPPLEMENT',id:row.supplementId}],current.month)">公示补结</ElButton>
@@ -381,3 +396,18 @@ onMounted(async () => {
     </ReviewDrawer>
   </section>
 </template>
+
+<style scoped>
+.statement-heading,.batch-bar,.statement-summary { display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px }
+.statement-heading,.statement-summary { justify-content:space-between }
+.statement-heading h2,.appeal-heading { margin:0; font-size:17px }
+.appeal-heading { margin-bottom:16px; scroll-margin-top:86px }
+h2 span { margin-left:6px; color:var(--muted); font-size:14px; font-weight:400 }
+.batch-bar,.statement-summary { padding:14px 16px; border-radius:12px; background:#f3f7f4 }
+.batch-bar strong { margin-right:auto }
+.batch-bar .el-button { margin:0 }
+.batch-bar [role=alert] { color:#973914; width:100% }
+.statement-summary .el-tag { margin-left:10px }
+.statement-summary strong { font-variant-numeric:tabular-nums }
+.statement-amount { font-size:23px; color:#155948 }
+</style>

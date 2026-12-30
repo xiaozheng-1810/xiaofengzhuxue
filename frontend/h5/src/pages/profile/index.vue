@@ -41,7 +41,7 @@ onShow(load)
         <view class="mobile-card mobile-stack">
           <navigator class="v2-row" :url="employer?'/pages/employer-shifts/index?view=attendance':'/pages/attendance/index'">{{employer?'现场考勤':'我的考勤'}}<text>›</text></navigator>
           <navigator class="v2-row" :url="employer?'/pages/employer-work-hours/index':'/pages/work-hours/index'">{{employer?'工时审核':'我的工时'}}<text>›</text></navigator>
-          <navigator class="v2-row" :url="employer?'/pages/settlements/index?appealStatus=PENDING_UNIT':'/pages/settlements/index'">{{employer?'结算核实':'个人结算'}}<text>›</text></navigator>
+          <navigator class="v2-row" :url="employer?'/pages/settlements/index?appealStatus=PENDING_UNIT':'/pages/settlements/index'">{{employer?'结算申诉核实':'个人结算'}}<text>›</text></navigator>
           <navigator class="v2-row" url="/pages/messages/index">站内消息<text>›</text></navigator>
         </view>
         <NativeActionButton class="mobile-choice v2-logout" @click="requestLogout">退出登录</NativeActionButton>

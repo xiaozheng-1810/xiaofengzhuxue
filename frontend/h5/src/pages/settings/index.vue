@@ -3,7 +3,7 @@ import {preferences,setPreference,requestLogout} from '../../components/preferen
 import {NativeActionButton} from '../../components/nativeControls'
 const entries=[
   {key:'large',label:'放大首页和个人页文字'},
-  {key:'quiet',label:'减少首页动效'},
+  {key:'quiet',label:'减少界面动效'},
   {key:'privateNumber',label:'隐藏学号或联系方式'}
 ] as const
 function apply(key:typeof entries[number]['key'],event:Event) {

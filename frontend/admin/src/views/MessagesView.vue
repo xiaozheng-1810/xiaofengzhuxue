@@ -3,12 +3,12 @@ import { listMessages, markMessageRead, type Message } from '@xiaofeng/api'
 import { timeLabel } from '@xiaofeng/api/recruitment'
 import { ElAlert, ElButton, ElPagination, ElTable, ElTableColumn, ElTag, vLoading } from 'element-plus'
 import { onMounted, ref } from 'vue'
-import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useRequestFeedback } from '../useRequestFeedback'
-import { useSession } from '../session'
+import { useMessageRoute } from '../useMessageRoute'
 
 const router = useRouter()
-const session = useSession()
+const route = useMessageRoute()
 const { report } = useRequestFeedback()
 const rows = ref<Message[]>([])
 const page = ref(1)
@@ -28,27 +28,6 @@ async function load() {
     if (version === sequence) { rows.value = data.items; total.value = data.total }
   } catch (failure) { if (version === sequence) error.value = report(failure) }
   finally { if (version === sequence) busy.value = false }
-}
-
-function route(target: NonNullable<Message['target']>): RouteLocationRaw | undefined {
-  if (target.type === 'QUALIFICATION' && session.canVisit('employer.qualification')) return '/qualification'
-  if (target.type === 'ATTENDANCE' && target.shiftId && session.canVisit('employer.attendance')) {
-    return { path: '/attendance', query: { shiftId: target.shiftId } }
-  }
-  if (target.type === 'WORK_HOURS' && session.canVisit('employer.work-hours')) {
-    return { path: '/work-hours', query: { workHoursId: target.id } }
-  }
-  if (session.canVisit('employer.settlement')) {
-    if (target.type === 'SETTLEMENT') return { path: '/settlements', query: { statementId: target.id } }
-    if (target.type === 'APPEAL') return { path: '/settlements', query: { appealId: target.id } }
-  }
-  if (session.canVisit('employer.recruitment')) {
-    if (target.type === 'POST') return { path: '/posts', query: { postId: target.id } }
-    if (target.shiftId && ['APPLICATION', 'INVITATION', 'LEAVE_REQUEST', 'SHIFT_CHANGE'].includes(target.type)) {
-      return { path: '/posts', query: { shiftId: target.shiftId } }
-    }
-  }
-  return undefined
 }
 
 async function open(message: Message, go: boolean) {

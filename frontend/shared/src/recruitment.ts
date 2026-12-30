@@ -21,6 +21,44 @@ export interface PostDraft {
   hourlyRate: string
   subsidy: Subsidy | null
 }
+interface DraftFields extends Omit<PostDraft, 'subsidy'> {
+  amount: string
+  condition: Subsidy['condition']
+  thresholdMinutes?: string | number
+}
+
+function positiveMoney(value: string) {
+  const trimmed = value.trim()
+  if (!/^\d{1,10}(\.\d{1,2})?$/.test(trimmed) || !/[1-9]/.test(trimmed)) return ''
+  const [whole, fraction = ''] = trimmed.split('.')
+  return whole + '.' + fraction.padEnd(2, '0')
+}
+
+export function preparePostDraft(fields: DraftFields) {
+  const issues: Partial<Record<keyof DraftFields, string>> = {}
+  const hourlyRate = positiveMoney(fields.hourlyRate)
+  const amount = positiveMoney(fields.amount)
+  const threshold = fields.condition === 'MIN_APPROVED_MINUTES' ? fields.thresholdMinutes : undefined
+  if (!fields.title.trim()) issues.title = '请填写岗位名称'
+  if (!fields.categoryId) issues.categoryId = '请选择岗位类别'
+  if (!fields.locationId) issues.locationId = '请选择工作地点'
+  if (!fields.description.trim()) issues.description = '请填写工作内容'
+  if (!hourlyRate) issues.hourlyRate = '时薪须大于零，最多两位小数'
+  if (fields.amount.trim()) {
+    if (!amount) issues.amount = '补贴须大于零，最多两位小数'
+    if (fields.condition === 'MIN_APPROVED_MINUTES' && !/^[1-9]\d*$/.test(String(threshold))) {
+      issues.thresholdMinutes = '请填写大于零的整数分钟'
+    }
+  }
+  const draft: PostDraft | undefined = Object.keys(issues).length ? undefined : {
+    title: fields.title.trim(), categoryId: fields.categoryId, locationId: fields.locationId,
+    description: fields.description.trim(), eligibility: fields.eligibility?.trim(), hourlyRate,
+    subsidy: amount ? { amount, condition: fields.condition,
+      thresholdMinutes: threshold == null ? undefined : Number(threshold) } : null,
+  }
+  return { issues, draft }
+}
+
 export interface Post {
   postId: string
   postNo: string
@@ -296,3 +334,11 @@ export function beijingInput(value: string) {
   return new Date(timestamp + 8 * 3600000).toISOString().slice(0, -1)
 }
 export function timeLabel(value: string) { return (beijingInput(value) || value).slice(0, 16).replace('T', ' ') }
+
+export function shiftPeriod(start: string, end: string) {
+  const from = timeLabel(start)
+  const to = timeLabel(end)
+  return from.slice(0, 10) === to.slice(0, 10)
+    ? from + ' – ' + to.slice(11)
+    : from + ' 至 ' + to
+}

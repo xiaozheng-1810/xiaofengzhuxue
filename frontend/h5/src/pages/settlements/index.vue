@@ -146,18 +146,27 @@ useH5PageQuery('/pages/settlements/index', query => {
       <navigator v-if="employer" class="mobile-link" url="/pages/dashboard/index" open-type="redirect">返回工作台</navigator>
       <navigator v-else-if="focused" class="mobile-link mobile-stack" url="/pages/settlements/index" open-type="redirect">查看全部结算</navigator>
       <NativeForm v-else class="mobile-card mobile-stack" @submit.prevent="page = 1; load()">
-        <view class="mobile-field"><text>结算月份</text><NativeTextInput v-model="month" type="month" aria-label="结算月份" class="mobile-input" /></view>
-        <NativeActionButton class="mobile-primary" type="submit">查询结算</NativeActionButton>
+        <view class="month-query">
+          <view class="mobile-field"><text>结算月份</text><NativeTextInput v-model="month" type="month" aria-label="结算月份" class="mobile-input" /></view>
+          <NativeActionButton class="mobile-primary" type="submit">查询结算</NativeActionButton>
+        </view>
       </NativeForm>
-      <p v-if="error" class="mobile-error" role="alert">{{ error }}</p>
+      <p v-if="error && !submitting && !reviewId" class="mobile-error" role="alert">{{ error }}</p>
       <p v-if="feedback" role="status">{{ feedback }}</p>
       <p v-if="busy" role="status">正在读取结算</p>
       <p v-else-if="employer && !appeals.length && !error" role="status">暂无待核实申诉</p>
       <p v-else-if="!employer && !items.length && !error" role="status">暂无已公示的结算</p>
       <view v-for="item in items" :key="item.statementId" class="mobile-card mobile-stack settlement-card">
-        <h2 class="mobile-card-title">{{ item.month }} 月结单</h2>
-        <p><strong>{{ item.totals.amount }} 元</strong> · 计薪 {{ item.totals.payableMinutes }} 分钟</p>
-        <p>{{ settlementLabels[item.status] }} · 工时酬金 {{ item.totals.wages }} 元 · 补贴 {{ item.totals.subsidyAmount }} 元</p>
+        <view class="record-head">
+          <h2 class="mobile-card-title">{{ item.month }} 月结单</h2>
+          <text class="mobile-status">{{ settlementLabels[item.status] }}</text>
+        </view>
+        <view class="statement-total">
+          <text class="mobile-value">{{ item.totals.amount }} 元</text>
+          <text class="mobile-hint">计薪 {{ item.totals.payableMinutes }} 分钟</text>
+        </view>
+        <view class="money-line"><text>工时酬金</text><text>{{ item.totals.wages }} 元</text></view>
+        <view class="money-line"><text>补贴</text><text>{{ item.totals.subsidyAmount }} 元</text></view>
         <NativeActionButton v-if="!focused" class="mobile-choice statement-link" @click="showDetails(item.statementId)">查看结算明细</NativeActionButton>
         <view v-for="part in (focused ? portions(item) : [])" :key="part.key" class="mobile-subsection">
           <h3 class="mobile-card-subtitle">{{ part.label }} · {{ settlementLabels[part.status] }}</h3>
@@ -165,13 +174,18 @@ useH5PageQuery('/pages/settlements/index', query => {
           <view v-for="line in part.lines" :key="line.lineId" class="mobile-subsection">
             <strong>{{ line.postTitle }}</strong>
             <p>计薪 {{ line.payableMinutes }} 分钟 · {{ line.hourlyRate }} 元/小时</p>
-            <p>工时酬金 {{ line.wages }} 元 · 补贴 {{ line.subsidyAmount }} 元 · 合计 {{ line.amount }} 元</p>
+            <view class="money-line"><text>工时酬金</text><text>{{ line.wages }} 元</text></view>
+            <view class="money-line"><text>补贴</text><text>{{ line.subsidyAmount }} 元</text></view>
+            <view class="money-line subtotal"><text>本条合计</text><text>{{ line.amount }} 元</text></view>
             <p v-if="hasPending(line.lineId)" class="mobile-status">已提交申诉</p>
             <NativeActionButton v-else-if="part.publication && part.status === 'PUBLISHED' && withinWindow(part.publication) && submitting?.lineId !== line.lineId" class="mobile-choice" :disabled="saving"
               @click="begin(part.publication,line)">对本条明细申诉</NativeActionButton>
             <p v-else-if="part.publication && !withinWindow(part.publication)" class="mobile-hint">不在公示申诉期内</p>
             <NativeForm v-if="submitting?.lineId === line.lineId" class="mobile-subsection" @submit.prevent="submit">
-              <view class="mobile-field"><text>申诉原因</text><NativeTextInput v-model="reason" aria-label="申诉原因" class="mobile-input" maxlength="1000" /></view>
+              <view class="mobile-field"><text>申诉原因</text>
+                <textarea v-model="reason" aria-label="申诉原因" class="mobile-input opinion" :maxlength="1000" />
+              </view>
+              <view v-if="error" role="alert" class="mobile-error">{{ error }}</view>
               <NativeActionButton class="mobile-primary" type="submit" :disabled="saving">提交申诉</NativeActionButton>
               <NativeActionButton class="mobile-link" :disabled="saving" @click="submitting = undefined; error = ''">取消</NativeActionButton>
             </NativeForm>
@@ -195,10 +209,14 @@ useH5PageQuery('/pages/settlements/index', query => {
           <p v-if="appeal.unitOpinion">单位核实意见 {{ appeal.unitOpinion }}</p>
           <template v-if="employer && appeal.status === 'PENDING_UNIT'">
             <NativeActionButton v-if="reviewId !== appeal.appealId" class="mobile-choice" :disabled="saving"
-              @click="reviewId = appeal.appealId; reason = ''">核实申诉</NativeActionButton>
+              @click="reviewId = appeal.appealId; reason = ''; error = ''">核实申诉</NativeActionButton>
             <NativeForm v-else class="mobile-stack" @submit.prevent="review">
-              <view class="mobile-field"><text>核实意见</text><NativeTextInput v-model="reason" aria-label="核实意见" maxlength="1000" class="mobile-input" /></view>
+              <view class="mobile-field"><text>核实意见</text>
+                <textarea v-model="reason" aria-label="核实意见" class="mobile-input opinion" :maxlength="1000" />
+              </view>
+              <view v-if="error" role="alert" class="mobile-error">{{ error }}</view>
               <NativeActionButton type="submit" class="mobile-primary" :disabled="saving">提交单位核实意见</NativeActionButton>
+              <NativeActionButton class="mobile-link" :disabled="saving" @click="reviewId = ''; error = ''">取消</NativeActionButton>
             </NativeForm>
           </template>
           <p v-if="appeal.decisionReason">裁定 {{ appeal.decisionReason }}</p>
@@ -213,6 +231,12 @@ useH5PageQuery('/pages/settlements/index', query => {
   </view>
 </template>
 <style scoped>
-.settlement-card { position: relative; }
+.settlement-card { position:relative; font-variant-numeric:tabular-nums }
+.statement-total,.money-line { display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:4px; margin:6px 0 }
+.statement-total { margin:12px 0; padding-bottom:12px; border-bottom:1px dashed #d9e0d9 }
+.money-line { color:#415950; font-size:14px }
+.subtotal { font-weight:700; color:#135b4d; margin:8px 0 14px }
+.statement-link { margin-top:10px; width:100% }
+.opinion { min-height:96px; padding-block:10px }
 .statement-link::after { content: ''; position: absolute; inset: 0; }
 </style>

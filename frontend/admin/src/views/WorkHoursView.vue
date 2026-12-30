@@ -242,7 +242,7 @@ onMounted(() => {
       <ElPagination v-if="total > 20" class="pagination" v-model:current-page="page" :page-size="20" :total="total"
         layout="total, prev, pager, next" @current-change="load" />
       <template v-if="!pendingStatus">
-      <h2 id="overtime">{{ center ? '超额裁定结果' : '超额工时裁定' }}</h2>
+      <h2 class="overtime-title" id="overtime">{{ center ? '超额裁定结果' : '超额工时裁定' }}</h2>
       <ElTable v-loading="loading" :data="cases" empty-text="暂无超额裁定">
         <ElTableColumn prop="studentId" label="学生 ID" min-width="100" />
         <ElTableColumn prop="unitId" label="单位 ID" min-width="100" />
@@ -266,12 +266,22 @@ onMounted(() => {
           <ElDescriptionsItem label="版本 ID">{{ current.revisionId }}</ElDescriptionsItem>
           <ElDescriptionsItem label="班内">{{ current.inShiftMinutes }} 分钟</ElDescriptionsItem>
           <ElDescriptionsItem label="额外">{{ current.extraMinutes }} 分钟</ElDescriptionsItem>
-          <ElDescriptionsItem label="计薪">{{ current.finalPayableMinutes ?? '—' }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="计薪">{{ current.finalPayableMinutes == null ? '—' : current.finalPayableMinutes + ' 分钟' }}</ElDescriptionsItem>
         </ElDescriptions>
         <p v-if="current.dispute">学生异议 {{ current.dispute.reason }}</p>
-        <p v-for="history in current.history" :key="history.at + history.action" class="form-hint">
-          {{ timeLabel(history.at) }} · {{ historyLabels[history.action] || history.action }} · {{ historyLabels[history.conclusion] || history.conclusion }}{{ history.reason ? ' · ' + history.reason : '' }}
-        </p>
+        <section v-if="current.history.length" class="work-history" aria-label="处理记录">
+          <h3>处理记录</h3>
+          <ol>
+            <li v-for="history in current.history" :key="history.at + history.action">
+              <div class="history-heading">
+                <strong>{{ historyLabels[history.action] || history.action }}</strong>
+                <span>{{ historyLabels[history.conclusion] || history.conclusion }}</span>
+                <time :datetime="history.at">{{ timeLabel(history.at) }}</time>
+              </div>
+              <p v-if="history.reason">{{ history.reason }}</p>
+            </li>
+          </ol>
+        </section>
         <template v-if="(!center && current.status === 'PENDING_UNIT') || (center && current.status === 'PENDING_CENTER')">
           <fieldset v-for="row in extras" :key="row.source.extraId" class="shift-fields">
             <legend>额外工时 {{ timeLabel(row.source.startAt) }} 至 {{ timeLabel(row.source.endAt) }}</legend>
@@ -338,3 +348,17 @@ onMounted(() => {
     </ReviewDrawer>
   </section>
 </template>
+
+<style scoped>
+.overtime-title { margin:28px 0 14px; font-size:17px }
+.work-history { margin:24px 0 }
+.work-history h3 { margin-bottom:18px; font-size:16px }
+.work-history ol { margin:0 0 0 6px; padding:0; list-style:none }
+.work-history li { position:relative; padding:0 0 20px 20px; border-left:2px solid var(--border) }
+.work-history li:last-child { padding-bottom:0; border-color:transparent }
+.work-history li::before { content:""; position:absolute; top:6px; left:-6px; width:10px; height:10px; background:#19685b; border-radius:50%; box-shadow:0 0 0 3px var(--mint) }
+.history-heading { display:flex; flex-wrap:wrap; align-items:center; gap:8px }
+.history-heading span { background:var(--mint); color:#15594b; padding:3px 8px; border-radius:6px; font-size:13px }
+.history-heading time { margin-left:auto; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums }
+.work-history p { margin:8px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.7; background:#f6f8f6; padding:10px 14px; border-radius:8px }
+</style>

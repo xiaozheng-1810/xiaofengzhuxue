@@ -4,11 +4,11 @@ import NavigationIcon from '../components/NavigationIcon.vue'
 import { addShifts, cancelShift, chinaTime, createPost, decideApplication, decideLeave, getCategories,
   getEmployerPost, getEmployerPosts, getEmployerShifts, getLocations, getRoster, listApplications, listLeaves, listShiftChanges, proposeShiftChange,
   sendInvitations, setPublication, shiftChangeLabels, submitPost, timeLabel, updatePost,
-  type Application, type Assignment, type LeaveRequest, type Location, type Post, type PostDraft, type Shift, type ShiftChange, type Subsidy } from '@xiaofeng/api/recruitment'
+  type Application, type Assignment, type LeaveRequest, type Location, type Post, preparePostDraft, type Shift, type ShiftChange, type Subsidy } from '@xiaofeng/api/recruitment'
 import { ElAlert, ElButton, ElDialog, ElForm, ElFormItem, ElInput, ElInputNumber, ElMessageBox,
   ElOption, ElPagination, ElSelect, ElTable, ElTableColumn, ElTag, vLoading } from 'element-plus'
 import { getShiftTodoItems, getTodoShifts, shiftTodo, todoLabels } from '@xiaofeng/api/dashboard'
-import { nextTick, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useRequestFeedback } from '../useRequestFeedback'
 
@@ -112,7 +112,12 @@ async function view(post: Post, requestedPage = 1) {
   finally { if (current === changeNo) listBusy.value = false }
 }
 
+const attempted = ref(false)
+const checked = computed(() => preparePostDraft(form))
+const issues = computed(() => attempted.value ? checked.value.issues : {})
+
 function edit(post?: Post) {
+  attempted.value = false
   const draft = post?.draft
   editId.value = post?.postId
   Object.assign(form, { title: draft?.title ?? '', description: draft?.description ?? '', eligibility: draft?.eligibility ?? '',
@@ -125,13 +130,16 @@ function edit(post?: Post) {
 
 async function save() {
   if (saving.value) return
-  saving.value = true
+  attempted.value = true
   errors.value = ''
+  const input = checked.value.draft
+  if (!input) {
+    await nextTick()
+    document.querySelector<HTMLElement>('.post-fields .is-error :is(input, textarea)')?.focus()
+    return
+  }
+  saving.value = true
   try {
-    const subsidy: Subsidy | null = form.amount.trim() ? { amount: form.amount.trim(), condition: form.condition,
-      thresholdMinutes: form.condition === 'MIN_APPROVED_MINUTES' ? form.thresholdMinutes : undefined } : null
-    const input: PostDraft = { title: form.title.trim(), description: form.description.trim(), eligibility: form.eligibility.trim(),
-      categoryId: form.categoryId, locationId: form.locationId, hourlyRate: form.hourlyRate.trim(), subsidy }
     const result = editId.value ? await updatePost(editId.value, input) : await createPost(input)
     editOpen.value = false
     if (!editId.value) {
@@ -452,28 +460,37 @@ onMounted(async () => {
       </template>
     </div>
 
-    <ElDialog v-model="editOpen" :title="editId ? '编辑岗位' : '新增岗位'" width="min(600px, 92vw)">
-      <ElForm label-position="top" @submit.prevent="save">
-        <ElFormItem label="岗位名称" for="edit-post-title"><ElInput id="edit-post-title" v-model="form.title" maxlength="160" /></ElFormItem>
-        <ElFormItem label="类别" for="edit-post-category"><ElSelect id="edit-post-category" v-model="form.categoryId" class="full-width">
+    <ElDialog v-model="editOpen" :title="editId ? '编辑岗位' : '新增岗位'" width="min(720px, 94vw)" top="5vh" :close-on-click-modal="false">
+      <ElForm class="post-fields" label-position="top" @submit.prevent="save">
+        <p v-if="!editId" class="draft-guide">保存后可配置班次，提交审核并通过后开放报名。</p>
+        <ElFormItem label="岗位名称" for="edit-post-title" :error="issues.title"><ElInput id="edit-post-title" v-model="form.title" maxlength="160" /></ElFormItem>
+        <div class="post-pair">
+        <ElFormItem label="岗位类别" for="edit-post-category" :error="issues.categoryId"><ElSelect id="edit-post-category" v-model="form.categoryId" class="full-width">
           <ElOption v-for="item in categories" :key="item.itemId" :label="item.name" :value="item.itemId" />
         </ElSelect></ElFormItem>
-        <ElFormItem label="工作地点" for="edit-post-location"><ElSelect id="edit-post-location" v-model="form.locationId" class="full-width">
+        <ElFormItem label="工作地点" for="edit-post-location" :error="issues.locationId"><ElSelect id="edit-post-location" v-model="form.locationId" class="full-width">
           <ElOption v-for="item in locations" :key="item.locationId" :label="item.name" :value="item.locationId" />
         </ElSelect></ElFormItem>
-        <ElFormItem label="工作内容" for="edit-post-description"><ElInput id="edit-post-description" v-model="form.description" type="textarea" /></ElFormItem>
-        <ElFormItem label="报名资格" for="edit-post-eligibility"><ElInput id="edit-post-eligibility" v-model="form.eligibility" type="textarea" /></ElFormItem>
-        <ElFormItem label="时薪（元）" for="edit-post-rate"><ElInput id="edit-post-rate" v-model="form.hourlyRate" placeholder="20.00" /></ElFormItem>
-        <ElFormItem label="每班补贴（元，可留空）" for="edit-post-subsidy"><ElInput id="edit-post-subsidy" v-model="form.amount" /></ElFormItem>
+        </div>
+        <ElFormItem label="工作内容" for="edit-post-description" :error="issues.description"><ElInput id="edit-post-description" v-model="form.description" type="textarea" :rows="3" maxlength="16000" placeholder="说明主要任务和工作要求" /></ElFormItem>
+        <ElFormItem label="报名资格（选填）" for="edit-post-eligibility"><ElInput id="edit-post-eligibility" v-model="form.eligibility" type="textarea" maxlength="16000" /></ElFormItem>
+        <h3 class="pay-title">薪酬与补贴</h3>
+        <div class="post-pair">
+        <ElFormItem label="时薪（元）" for="edit-post-rate" :error="issues.hourlyRate"><ElInput id="edit-post-rate" v-model="form.hourlyRate" placeholder="20.00" /></ElFormItem>
+        <ElFormItem label="每班补贴（元，可留空）" for="edit-post-subsidy" :error="issues.amount"><ElInput id="edit-post-subsidy" v-model="form.amount" /></ElFormItem>
         <ElFormItem v-if="form.amount" label="补贴条件" for="edit-post-condition"><ElSelect id="edit-post-condition" v-model="form.condition">
           <ElOption value="FULL_SHIFT" label="完成整班" /><ElOption value="HAS_APPROVED_MINUTES" label="有核定工时" />
           <ElOption value="MIN_APPROVED_MINUTES" label="达到指定分钟数" />
         </ElSelect></ElFormItem>
-        <ElFormItem v-if="form.amount && form.condition === 'MIN_APPROVED_MINUTES'" label="指定分钟数" for="edit-post-threshold">
+        <ElFormItem v-if="form.amount && form.condition === 'MIN_APPROVED_MINUTES'" label="指定分钟数" for="edit-post-threshold" :error="issues.thresholdMinutes">
           <ElInputNumber id="edit-post-threshold" v-model="form.thresholdMinutes" :min="1" :precision="0" />
         </ElFormItem>
+        </div>
         <ElAlert v-if="errors" :title="errors" type="error" :closable="false" class="form-error" />
-        <ElButton type="primary" native-type="submit" :loading="saving">保存岗位</ElButton>
+        <div class="post-footer">
+          <ElButton :disabled="saving" @click="editOpen = false">取消</ElButton>
+          <ElButton type="primary" native-type="submit" :loading="saving">{{ editId ? '保存岗位' : '保存草稿' }}</ElButton>
+        </div>
       </ElForm>
     </ElDialog>
 
@@ -508,3 +525,13 @@ onMounted(async () => {
     </ElDialog>
   </section>
 </template>
+
+<style scoped>
+.post-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 20px }
+.post-fields :deep(.el-form-item) { min-width:0; margin-bottom:22px }
+.post-fields :deep(.el-form-item__error) { font-size:13px }
+.draft-guide { margin:0 0 16px; padding:10px 14px; background:var(--mint); color:#235747; border-radius:10px }
+.pay-title { font-size:16px; padding-top:16px; margin:0 0 14px; border-top:1px solid var(--border) }
+.post-footer { display:flex; justify-content:flex-end; margin-top:8px }
+@media(max-width:620px){ .post-pair { grid-template-columns:1fr } }
+</style>

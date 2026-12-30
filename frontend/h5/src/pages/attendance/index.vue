@@ -3,7 +3,7 @@ import { ApiError, errorMessage } from '@xiaofeng/api'
 import { punchWindow, locateOnce, newPunchRequestId, keepPunchAttemptForRetry } from '../../components/punchWindow'
 import { onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { locationIssues, punchAtAssignment, addMakeup, attendanceLabels, myAttendance, myAttendanceDetail, type Action, type Attendance } from '@xiaofeng/api/attendance'
-import { chinaTime, timeLabel, getMyShift, type MyShift } from '@xiaofeng/api/recruitment'
+import { chinaTime, shiftPeriod, timeLabel, getMyShift, type MyShift } from '@xiaofeng/api/recruitment'
 import { reactive, ref } from 'vue'
 import StudentNav from '../../components/StudentNav.vue'
 import { useH5PageQuery } from '../../components/useH5PageQuery'
@@ -27,14 +27,27 @@ onShow(() => {
   tick = setInterval(() => { now.value = Date.now() }, 1000)
 })
 
-function period(time:number) { return timeLabel(new Date(time).toISOString()).slice(5) }
+function otherFlags(item: Attendance) {
+  return item.flags.filter(flag => !flag.includes('LOCATION')).map(flag => attendanceLabels[flag] || flag).join(' · ')
+}
+
+function period(time: number, item: Attendance) {
+  const label = timeLabel(new Date(time).toISOString())
+  return label.slice(0, 10) === timeLabel(item.startAt).slice(0, 10) ? label.slice(11) : label.slice(5)
+}
+
+function verifiedPeriod(item: Attendance) {
+  const { effectiveCheckInAt: start, effectiveCheckOutAt: end } = item
+  if (start && end) return shiftPeriod(start, end)
+  return (start ? timeLabel(start) : '—') + ' 至 ' + (end ? timeLabel(end) : '—')
+}
 function punchPeriod(item: Attendance) {
   const win = punchWindow(item, now.value)
-  return '签到 ' + period(win.inStart) + ' 至 ' + period(win.end) + ' 前'
+  return '签到 ' + period(win.inStart, item) + ' 至 ' + period(win.end, item) + ' 前'
 }
 function exitPeriod(item: Attendance) {
   const win = punchWindow(item, now.value)
-  return '签退 ' + period(win.outStart) + (item.checkInAt ? ' 后' : ' 起') + ' 至 ' + period(win.outEnd)
+  return '签退 ' + period(win.outStart, item) + (item.effectiveCheckInAt || item.checkInAt ? ' 后' : ' 起') + ' 至 ' + period(win.outEnd, item)
 }
 async function punch(item:Attendance,action:Action){
   if (punching.value || saving.value) return
@@ -170,7 +183,7 @@ useH5PageQuery('/pages/attendance/index', query => { focused.value = query.assig
 
 <template>
   <view class="mobile-page">
-    <view class="mobile-header"><h1 class="mobile-title">考勤</h1></view><StudentNav />
+    <view class="mobile-header"><h1 class="mobile-title">我的考勤</h1></view><StudentNav />
     <main class="mobile-content">
       <NativeActionButton v-if="focused" class="mobile-link mobile-stack" @click="focused = ''; load()">查看全部考勤</NativeActionButton>
       <p v-if="loading" role="status">正在读取考勤</p>
@@ -179,24 +192,35 @@ useH5PageQuery('/pages/attendance/index', query => { focused.value = query.assig
       <p v-if="feedback" role="status">{{ feedback }}</p>
       <p v-if="!loading && !error && !items.length" role="status">暂无考勤记录</p>
       <view v-for="item in items" :key="item.assignmentId" class="mobile-card mobile-stack">
-        <h2 class="mobile-card-title">{{ timeLabel(item.startAt) }} 至 {{ timeLabel(item.endAt) }}</h2>
+        <view class="record-head">
+          <h2 class="mobile-card-title">{{ shiftPeriod(item.startAt, item.endAt) }}</h2>
+          <text class="mobile-status" :class="{attention: ['PENDING','PARTIAL'].includes(item.status)}">{{ attendanceLabels[item.status] }}</text>
+        </view>
         <p v-if="shift">{{shift.postTitle}} · {{shift.location.name}} · {{shift.location.address}}</p>
-        <navigator v-else-if="!focused" :url="'/pages/attendance/index?assignmentId='+item.assignmentId" class="mobile-link">班次 {{item.shiftId}} · 查看考勤详情</navigator>
-        <p class="mobile-status">{{ attendanceLabels[item.status] }}</p>
-        <view v-if="['PENDING','PARTIAL'].includes(item.status)" class="mobile-stack">
-          <p>{{ punchPeriod(item) }}</p><p>{{ exitPeriod(item) }}</p>
-          <p class="mobile-hint">北京时间 · 点击打卡时定位，不限制距离。定位失败将标记异常，仍可提交，结果以服务器确认为准。</p>
-          <view class="mobile-switch">
-            <NativeActionButton class="mobile-choice" :disabled="punchDisabled(item,'CHECK_IN')" @click="punch(item,'CHECK_IN')">{{ isRetrying(item,'CHECK_IN') ? '重试签到' : '手动签到' }}</NativeActionButton>
-            <NativeActionButton class="mobile-choice" :disabled="punchDisabled(item,'CHECK_OUT')" @click="punch(item,'CHECK_OUT')">{{ isRetrying(item,'CHECK_OUT') ? '重试签退' : '手动签退' }}</NativeActionButton>
+        <navigator v-else-if="!focused" :url="'/pages/attendance/index?assignmentId='+item.assignmentId" class="mobile-link record-link">班次 {{item.shiftId}} · 查看考勤详情 ›</navigator>
+        <view v-if="['PENDING','PARTIAL'].includes(item.status)" class="punch-panel">
+          <view>{{ punchPeriod(item) }}</view>
+          <view>{{ exitPeriod(item) }}</view>
+          <view class="mobile-hint">北京时间 · 点击时定位，不限距离。定位失败仍可打卡并标记异常，以服务器确认为准。</view>
+          <view class="punch-buttons">
+            <NativeActionButton class="mobile-choice" :class="{ 'punch-disabled': punchDisabled(item,'CHECK_IN') }" :disabled="punchDisabled(item,'CHECK_IN')" @click="punch(item,'CHECK_IN')">{{ isRetrying(item,'CHECK_IN') ? '重试签到' : '手动签到' }}</NativeActionButton>
+            <NativeActionButton class="mobile-choice" :class="{ 'punch-disabled': punchDisabled(item,'CHECK_OUT') }" :disabled="punchDisabled(item,'CHECK_OUT')" @click="punch(item,'CHECK_OUT')">{{ isRetrying(item,'CHECK_OUT') ? '重试签退' : '手动签退' }}</NativeActionButton>
           </view>
           <text v-if="punching === item.assignmentId" role="status">正在定位并等待服务器确认…</text>
         </view>
-        <p v-if="locationIssues(item)">定位异常 · {{locationIssues(item)}}</p>
-        <p v-if="item.locationReview">单位核实 · {{item.locationReview.opinion}}</p>
-        <p v-if="item.flags.length">{{ item.flags.filter(flag=>!flag.includes('LOCATION')).map(flag => attendanceLabels[flag]||flag).join(' · ') }}</p>
-        <p>签到 {{ item.checkInAt ? timeLabel(item.checkInAt) : '—' }} · 签退 {{ item.checkOutAt ? timeLabel(item.checkOutAt) : '—' }}</p>
-        <p>核实时间 {{ item.effectiveCheckInAt ? timeLabel(item.effectiveCheckInAt) : '—' }} 至 {{ item.effectiveCheckOutAt ? timeLabel(item.effectiveCheckOutAt) : '—' }}</p>
+        <view v-if="locationIssues(item) || otherFlags(item) || item.locationReview" class="punch-notes">
+          <view v-if="locationIssues(item)">定位异常 · {{ locationIssues(item) }}</view>
+          <view v-if="otherFlags(item)">{{ otherFlags(item) }}</view>
+          <view v-if="item.locationReview" class="review-note">单位核实 · {{ item.locationReview.opinion }}</view>
+        </view>
+        <view v-if="item.checkInAt || item.checkOutAt">
+          <view class="record-line"><text>签到</text>{{ item.checkInAt ? timeLabel(item.checkInAt) : '—' }}</view>
+          <view class="record-line"><text>签退</text>{{ item.checkOutAt ? timeLabel(item.checkOutAt) : '—' }}</view>
+        </view>
+        <view v-if="item.effectiveCheckInAt || item.effectiveCheckOutAt" class="record-line">
+          <text>核实时间</text>
+          <text>{{ verifiedPeriod(item) }}</text>
+        </view>
         <p class="mobile-hint">补报截止 {{ timeLabel(item.makeupDeadlineAt) }}</p>
         <p v-for="makeup in item.makeupRequests" :key="makeup.makeupId" class="mobile-hint">
           {{ makeup.action === 'CHECK_IN' ? '补签到' : '补签退' }} · {{ makeup.status === 'PENDING' ? '待核实' : makeup.status === 'APPROVED' ? '已核实' : '已驳回' }}
@@ -220,3 +244,15 @@ useH5PageQuery('/pages/attendance/index', query => { focused.value = query.assig
     </main>
   </view>
 </template>
+
+<style scoped>
+.punch-panel, .punch-notes { padding:12px; border-radius:12px; margin:8px 0 12px; font-size:14px; line-height:1.75; background:#f2f7f4; color:#133f36; font-variant-numeric:tabular-nums }
+.punch-panel .mobile-hint { margin:6px 0 10px }
+.punch-buttons { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
+.punch-panel .mobile-choice { background:#12584c; color:white }
+.punch-panel .punch-disabled { background:#e3eae6; color:#586962; border-color:transparent; opacity:1 }
+.punch-notes, .record-head .attention { color:#814606; background:#fff4d9 }
+.review-note { color:#453e30; margin-top:4px; overflow-wrap:anywhere }
+.record-line { display:flex; justify-content:space-between; gap:10px; margin:5px 0; font-size:14px; text-align:right; font-variant-numeric:tabular-nums }
+.record-line>text:first-child,.record-line>uni-text:first-child { flex:none; color:#546b67 }
+</style>

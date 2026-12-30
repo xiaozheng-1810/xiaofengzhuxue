@@ -79,15 +79,22 @@ onShow(load)
           <navigator v-if="application.status === 'APPROVED'" class="mobile-primary"
             url="/pages/dashboard/index"
             open-type="redirect">返回工作台</navigator>
-          <template v-if="application.type === 'STUDENT' && application.status === 'APPROVED'">
+          <view class="qualification-links" v-if="application.type === 'STUDENT' && application.status === 'APPROVED'">
             <navigator class="mobile-link" url="/pages/attendance/index">我的考勤</navigator>
             <navigator class="mobile-link" url="/pages/work-hours/index">我的工时</navigator>
             <navigator class="mobile-link" url="/pages/settlements/index">个人结算</navigator>
-          </template>
+          </view>
         </template>
-        <NativeActionButton class="mobile-link" :disabled="loggingOut" @click="logout">退出登录</NativeActionButton>
-        <navigator class="mobile-link" url="/pages/messages/index">查看消息</navigator>
+        <view class="mobile-switch mobile-subsection">
+          <navigator class="mobile-link" url="/pages/messages/index">查看消息</navigator>
+          <NativeActionButton class="mobile-link" :disabled="loggingOut" @click="logout">退出登录</NativeActionButton>
+        </view>
       </view>
     </main>
   </view>
 </template>
+
+<style scoped>
+.qualification-links { display:grid; grid-template-columns:repeat(3,1fr); margin-top:8px }
+.qualification-links .mobile-link { padding:0; font-size:14px }
+</style>
