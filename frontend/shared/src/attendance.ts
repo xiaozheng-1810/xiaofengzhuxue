@@ -116,7 +116,7 @@ export function reviewLocation(assignmentId:string,opinion:string){
 }
 export function myAttendance(page = 1) { return request<Page<Attendance>>(queryPath('/me/attendances',{page})) }
 export function myAttendanceDetail(id: string) { return request<Attendance>('/me/attendances/' + part(id)) }
-export function shiftAttendance(id: string, filters: {page?: number; status?: string; flag?: string} = {}) {
+export function shiftAttendance(id: string, filters: {page?: number; pageSize?: number; status?: string; flag?: string} = {}) {
   return request<Page<Attendance>>(queryPath('/employer/shifts/'+part(id)+'/attendances', filters))
 }
 export function addMakeup(id: string, input: {action: Action; occurredAt: string; reason: string}) {

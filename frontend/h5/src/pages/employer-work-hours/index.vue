@@ -56,11 +56,18 @@ async function load() {
       const { data } = await workDetail(focused.value)
       if (version === sequence) {
         items.value = [data]; cases.value = []; total.value = 1
-        // 用工方只能读取本单位班次考勤，按当前工时对应的分配查找证据。
+        // 用工方只能读取本单位班次考勤，按当前工时对应的分配查找证据；分页查完避免大班次漏项。
         try {
-          const { data: page } = await shiftAttendance(data.shiftId, { page: 1 })
-          if (version !== sequence) return
-          attendance.value = page.items.find(row => row.assignmentId === data.assignmentId)
+          let pageNo = 1
+          let found: Attendance | undefined
+          for (;;) {
+            const { data: page } = await shiftAttendance(data.shiftId, { page: pageNo, pageSize: 100 })
+            if (version !== sequence) return
+            found = page.items.find(row => row.assignmentId === data.assignmentId)
+            if (found || pageNo * page.pageSize >= page.total) break
+            pageNo++
+          }
+          attendance.value = found
         } catch { /* 考勤读取失败不阻断工时审核 */ }
       }
     } else if (todo.value === 'OVERTIME') {
