@@ -50,7 +50,7 @@ docker compose -f compose.yaml -f compose.https.yaml up -d --build
 
 HTTPS 默认端口为 8443。MySQL 使用 Compose 命名卷保留数据。排查启动过程可用 `docker compose logs backend db web`。
 
-V2 学生端从「我的考勤」或已录用班次进入手动打卡。定位打卡与异常核实尚待后端接入，不能作为已验收功能。原有考勤和补报仍走已有接口。
+V2 学生端从「我的考勤」或已录用班次进入手动打卡。定位打卡与异常核实已由后端接入（V8 迁移）：定位仅单次主动请求，失败仍可提交并记录为定位异常，原始打卡时间保留，由用工方在考勤核实中填写意见。真机定位授权与手机端传感器尚未验证；原有考勤和补报仍走已有接口。
 
 ## 本地开发
 
@@ -62,20 +62,38 @@ V2 学生端从「我的考勤」或已录用班次进入手动打卡。定位�
 
 ### 正式应用本地开发
 
-使用 JDK 21、Maven、MySQL 8.0、Node.js 24.15 和 pnpm 12.18。预先创建 `xiaofengzhuxue` 数据库并为应用账号授予该库所需权限。在后端终端设置 `APP_DB_PASSWORD`、`APP_ADMIN_USERNAME`、`APP_ADMIN_PASSWORD`，本机 HTTP 开发设置 `APP_COOKIE_SECURE=false`。数据库默认连接 `127.0.0.1:3306`，账号为 `xiaofeng`，可用 `APP_DB_URL` 和 `APP_DB_USER` 覆盖。
+使用 JDK 21、Maven、MySQL 8.0、Node.js 24.15 和 pnpm 12.18。预先创建 `xiaofengzhuxue` 数据库并为应用账号授予该库所需权限。数据库默认连接 `127.0.0.1:3306`，账号为 `xiaofeng`，可用 `APP_DB_URL` 和 `APP_DB_USER` 覆盖。
 
-Flyway 在一期 V1 上追加 V2 至 V7。使用独立的本地 MySQL 实例时，迁移账号需要该库的 DDL 与触发器权限。开启二进制日志的实例按其运维策略配置触发器创建许可。可用 `APP_FILE_DIR` 指定本机经营证明、制度原文和索引根目录，并为后端进程提供该目录的读写权限。
+Flyway 在一期 V1 上追加 V2 至 V8。使用独立的本地 MySQL 实例时，迁移账号需要该库的 DDL 与触发器权限。开启二进制日志的实例按其运维策略配置触发器创建许可。可用 `APP_FILE_DIR` 指定本机经营证明、制度原文和索引根目录，并为后端进程提供该目录的读写权限。
 
-```powershell
-mvn -f backend/pom.xml spring-boot:run
-```
+本仓库已生成一份 `.env`（文件已忽略、不会提交）。其中 `APP_LOCAL_MYSQL=auto` 会让后端脚本自动在 `data/local-mysql` 初始化并启动一个仅供本机开发的 MySQL（`127.0.0.1:33306`），无需填写数据库密码；初始系统管理员和中心账号的登录名、密码见 `.env`。也可以把 `.env.example` 复制为 `.env`，改用自己预先创建的 MySQL，并填写 `APP_DB_URL`、`APP_DB_USER`、`APP_DB_PASSWORD`。也可通过 `-EnvFile` 指定其他本地环境文件；同一变量以当前终端已设置的进程环境变量优先。
 
-安装前端依赖，再在不同终端启动两个应用。
+在资源管理器里双击根目录的 `启动全部.bat`，会打开两个 PowerShell 窗口并启动后端和两个前端，服务就绪后自动打开浏览器。也可以分终端启动，或运行：
 
 ```powershell
-pnpm --dir frontend install --frozen-lockfile
-pnpm --dir frontend --filter @xiaofeng/admin dev
-pnpm --dir frontend --filter @xiaofeng/h5 dev
+.\scripts\start-all.ps1 -OpenBrowser
 ```
 
-电脑后台为 `http://localhost:5173/admin/`，H5 为 `http://localhost:5174/h5/`。Vite 默认把同源 `/api` 转发至 `http://127.0.0.1:8080`，可用 `APP_DEV_API_TARGET` 覆盖。
+也可以分终端启动，并先用 `-CheckOnly` 检查 JDK、Node、pnpm、环境变量和端口：
+
+```powershell
+.\scripts\start-backend.ps1
+.\scripts\start-frontend.ps1
+```
+
+前端脚本在缺少依赖时先执行 `pnpm --dir frontend install --frozen-lockfile`，再并行运行 Admin 和 H5 的 `dev`。电脑后台为 `http://localhost:5173/admin/`，H5 为 `http://localhost:5174/h5/`。Vite 默认把同源 `/api` 转发至 `http://127.0.0.1:8080`，后端 `APP_PORT` 可覆盖代理目标，也可用 `APP_DEV_API_TARGET` 直接指定。按 Ctrl+C 或关闭对应窗口停止服务；本地 MySQL 在首次启动时初始化，数据保留在 `data/local-mysql`，需要重置时先停止服务再删除该目录。
+
+### 演示账号与演示数据
+
+后端启动完成后，双击根目录的 `生成演示数据.bat`（或运行 `python scripts/seed-demo-data.py`），会清空并重建一套完整的本地演示数据：学院、用工单位、岗位与班次、报名与候补、录用、请假、调班、定位考勤异常与补报、三级工时审核、超出月上限的计薪裁定、个人月结公示/补结/申诉调整，以及站内消息、操作日志、制度资料和小蜂问答。脚本可重复执行；制度发布和本地向量索引重建需要本机 Ollama（`qwen3-embedding:0.6b`、`qwen3.5:4b`），不想处理问答时可运行 `python scripts/seed-demo-data.py --skip-ai`。
+
+所有演示账号密码均为 `123456`：
+
+| 角色 | 账号 | 说明 |
+| --- | --- | --- |
+| 系统管理员 | `admin`、`admin2` | 账号与权限、基础数据、运行维护、制度索引、小蜂问答通道 |
+| 资助管理中心 | `center`、`center2` | 资格审核、岗位审批、工时复核、月结与申诉裁定 |
+| 学生 | `stu01` ~ `stu12` | 8 名已通过认证（含困难学生 `stu02`、`stu05`、`stu08`），`stu09`、`stu10` 待审核，`stu11` 已退回，`stu12` 无业务数据 |
+| 用工方 | `emp01` ~ `emp08` | `emp01`~`emp06` 已入驻；`emp07` 待审核；`emp08` 已退回。`emp01` 图书馆、`emp02` 食堂、`emp03` 信息中心、`emp04` 行政中心、`emp05` 体育馆、`emp06` 会务 |
+
+演示场景可用 `stu01` 查看待确认工时、异常考勤、请假与调班；`stu02` 查看跨单位月结和两种状态的申诉；`stu03` 为待公示草稿和往月补结；`stu04` 为申诉调整后的月结；`stu05` 为候补补位邀请和制度问答；`stu06` 为缺勤、补签通过与驳回、待确认额外工时；`stu07` 本月超过 40 小时上限，等待 `emp02`（杏林食堂）提交超额计薪裁定；`stu08` 为已公示且申诉维持原结算。用工方 `emp01`、`emp02` 有各类待办；中心账号有待审学生、待审单位、待审岗位、待复核工时和待裁定申诉。

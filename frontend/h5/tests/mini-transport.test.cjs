@@ -4,11 +4,11 @@ const path = require('node:path')
 const vm = require('node:vm')
 const ts = require('typescript')
 
-function load(origin, client) {
+function load(origin, client, extraContext) {
   const source = fs.readFileSync(path.join(__dirname, '../../shared/src/miniTransport.ts'), 'utf8')
     .replace('import.meta.env.VITE_MP_API_ORIGIN', JSON.stringify(origin))
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText
-  const context = { exports: {}, wx: client, Promise, Error }
+  const context = { exports: {}, wx: client, Promise, Error, ...extraContext }
   vm.runInNewContext(code, context)
   return context.exports
 }
@@ -37,6 +37,11 @@ async function run() {
   await assert.rejects(invalid.miniRequest('/auth/me', 'GET', {}), /HTTPS/)
   const offline = load('https://example.test', { request(options) { options.fail() } })
   await assert.rejects(offline.miniRequest('/auth/me', 'GET', {}), /无法连接/)
+  const client = { request() { throw new Error('浏览器不应走小程序通道') } }
+  const mini = load('https://example.test', client)
+  assert.equal(mini.isMiniProgram(), true)
+  const h5 = load('https://example.test', client, { document: {} })
+  assert.equal(h5.isMiniProgram(), false)
   process.stdout.write('小程序传输测试通过\n')
 }
 run().catch(error => { console.error(error); process.exitCode = 1 })

@@ -28,7 +28,8 @@ export function miniClient(): MiniRequest | undefined {
 }
 
 export function isMiniProgram(): boolean {
-  return typeof miniClient()?.request === 'function'
+  // uni-app 的 H5 运行时同样会挂载 wx.request，浏览器里应继续走同源 /api。
+  return typeof document === 'undefined' && typeof miniClient()?.request === 'function'
 }
 
 export function clearMiniSession(): void {
